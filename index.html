@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v28</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v29</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -317,6 +317,7 @@ function alertMsg(m) { // non-blocking toast
 async function startGame() {
   if (!SP.device) {
     if (!localStorage.getItem("sp_refresh")) return spLogin(); // one click: log in straight from 開始遊戲
+    if (SP.err) return alertMsg(SP.err); // the player already reported why it can't play
     return alertMsg("Spotify 還在連接中，請稍等一下再按");
   }
   const names = teams.map(t => t.trim()).filter(Boolean);
@@ -696,6 +697,7 @@ const SP_SCOPES = "streaming user-read-email user-read-private user-modify-playb
 function setSrc() { spBoot(); }
 function spStatus(t) {
   $("spStatus").textContent = t;
+  SP.err = /^(✅|連接中|登入中|尚未連接)/.test(t) ? null : t; // anything else is a problem worth showing on 開始遊戲
   const on = !!localStorage.getItem("sp_refresh");
   $("spLoginBtn").textContent = on ? "🔄 重新登入" : "🎧 用 Spotify 登入";
   $("spLogoutBtn").classList.toggle("hidden", !on);
@@ -799,7 +801,12 @@ async function spShowUser() {
     $("spUser").textContent = name; $("spUserRow").classList.remove("hidden");
   } catch {}
 }
+const IS_MOBILE = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 function spMakePlayer() {
+  // if the player never becomes ready, say why instead of "still connecting" forever
+  setTimeout(() => { if (!SP.device && !SP.err) spStatus(IS_MOBILE
+    ? "手機瀏覽器不支援 Spotify 網頁播放器，請改用電腦（Chrome / Edge / Firefox / Safari）開這個網頁"
+    : "Spotify 播放器一直沒有回應：請重新整理頁面；還是不行就按「登出」再重新登入"); }, 12000);
   const p = new Spotify.Player({ name: "百萬歌王", getOAuthToken: cb => spToken().then(cb).catch(e => spStatus("登入過期，請重新連接：" + e.message)), volume: 1 });
   p.addListener("ready", ({ device_id }) => { SP.device = device_id; spStatus("✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放"); spShowUser(); });
   p.addListener("not_ready", () => { SP.device = null; spStatus("Spotify 播放器離線，重新整理頁面試試"); });
@@ -1028,7 +1035,9 @@ const I18N = {
   "留空就用內建的": "Leave empty to use the built-in one", "例：茉莉花": "e.g. 茉莉花", "例：民謠": "e.g. Folk",
   "例：好一朵美麗的[茉莉花]": "e.g. 好一朵美麗的[茉莉花]",
   "請填歌名，並在歌詞中用 [ ] 標出要猜的字": "Enter a title and mark the part to guess with [ ]",
-  "檔案格式錯誤": "Invalid file format", "Spotify 還在連接中，請稍等一下再按": "Spotify is still connecting, try again in a moment",
+  "檔案格式錯誤": "Invalid file format",
+  "手機瀏覽器不支援 Spotify 網頁播放器，請改用電腦（Chrome / Edge / Firefox / Safari）開這個網頁": "Phone browsers don't support Spotify's web player. Open this page on a computer (Chrome / Edge / Firefox / Safari).",
+  "Spotify 播放器一直沒有回應：請重新整理頁面；還是不行就按「登出」再重新登入": "The Spotify player isn't responding. Reload the page; if that doesn't help, log out and log in again.", "Spotify 還在連接中，請稍等一下再按": "Spotify is still connecting, try again in a moment",
   "至少需要一隊": "You need at least one team", "題庫是空的": "The song bank is empty",
   "讀取你最常聽的歌…": "Loading your most-played songs…", "讀取歌單中…": "Loading playlist…",
   "這份清單裡沒有可以玩的歌": "No playable songs in this list", "題庫裡沒有周杰倫的歌": "No Jay Chou songs in the bank",
