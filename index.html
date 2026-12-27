@@ -79,6 +79,8 @@
   .pick { min-width: 190px; padding: 18px 16px; font-size: 22px; border: 2px solid var(--gold); background: #24143e; display: flex; flex-direction: column; gap: 6px; }
   .pick small { font-size: 15px; color: var(--muted); }
   .pick:hover { background: #3a2266; box-shadow: 0 0 18px rgba(255,204,51,.35); }
+  .box.word { width: auto; min-width: 48px; padding: 0 10px; font-size: 22px; letter-spacing: 1px; }
+  .box.word.star { font-size: 16px; letter-spacing: 0; }
   .box.star { color: var(--gold); font-size: 26px; text-shadow: 0 0 8px rgba(255,204,51,.6); }
   .box.ok { background: var(--ok); border-color: var(--ok); color: #062b14; animation: pop .35s; }
   .box.bad { background: var(--bad); border-color: var(--bad); color: #2b0610; animation: shake .4s; }
@@ -113,7 +115,7 @@
 <body>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v24</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v25</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -326,7 +328,7 @@ async function startGame() {
       qs = pool === "top" ? await spTopTracks() : await spLinkTracks($("plUrl").value.trim());
     } catch (e) { G = null; return alertMsg(e.message); }
     G = null;
-    if (!qs.length) return alertMsg("這份清單裡沒有可以玩的華語歌");
+    if (!qs.length) return alertMsg("這份清單裡沒有可以玩的歌");
   }
   if ($("shuffle").checked) qs.sort(() => Math.random() - .5);
   const jayOnly = pool === "jay";
@@ -345,6 +347,23 @@ async function startGame() {
 const EQ = { "妳": "你" };
 const sameCh = (a, b) => a === b || (EQ[a] || a) === (EQ[b] || b);
 function blanksOf() { return norm([...G.cur.lyric.matchAll(/\[(.+?)\]/g)].map(m => m[1]).join("")); }
+// English: compare words, ignoring case, punctuation and apostrophes
+const wkey = w => (w || "").toLowerCase().replace(/[’'`]/g, "").replace(/[^a-z0-9]/g, "");
+const words = s => (s || "").replace(/[’`]/g, "'").split(/[\s,.!?;:"()\[\]—–-]+/).filter(w => wkey(w));
+const isEnText = s => { const lat = (s.match(/[A-Za-z]/g) || []).length, cjk = (s.match(/[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]/g) || []).length; return lat > 0 && lat >= (lat + cjk) * .8; };
+function unitsOf(s, en) { return en ? words(s) : [...norm(s)]; }
+function ansUnits() { return unitsOf([...G.cur.lyric.matchAll(/\[(.+?)\]/g)].map(m => m[1]).join(" "), G.cur.en); }
+function ansText() { return G.cur.en ? ansUnits().join(" ") : blanksOf(); }
+const sameUnit = (a, b) => G.cur.en ? wkey(a) === wkey(b) : sameCh(a, b);
+// English: which answer words the guess got, allowing a missed/extra word (longest common subsequence)
+function matchWords(ans, guess) {
+  const n = ans.length, m = guess.length, L = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = wkey(ans[i]) === wkey(guess[j]) ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const hit = new Array(n).fill(false); let i = 0, j = 0;
+  while (i < n && j < m) { if (wkey(ans[i]) === wkey(guess[j])) { hit[i] = true; i++; j++; } else if (L[i + 1][j] >= L[i][j + 1]) i++; else j++; }
+  return hit;
+}
 
 /* ---------- Auto lyrics (fetched live from lrclib.net) ---------- */
 let cc = null;
@@ -388,9 +407,12 @@ function pickLine(lines) {
   const n = lines.length, ok = [];
   const cjk = s => [...s].filter(c => /[\u4e00-\u9fff]/.test(c)).length;
   const bad = /作詞|作曲|編曲|製作|詞：|曲：|詞:|曲:|監製|演唱|lyric|music/i;
+  const en = isEnText(lines.map(l => l.text).join(" "));
   for (let i = Math.max(3, Math.floor(n * .15)); i < Math.floor(n * .9); i++) {
     const a = norm(lines[i].text), prev = lines[i - 1].text;
-    if (a.length < 4 || a.length > 12 || cjk(a) < a.length * .7 || !prev || bad.test(a) || bad.test(prev)) continue;
+    if (!prev || bad.test(a) || bad.test(prev)) continue;
+    if (en) { const w = words(lines[i].text).length; if (w < 3 || w > 8 || !isEnText(lines[i].text) || words(prev).length < 3) continue; }
+    else if (a.length < 4 || a.length > 12 || cjk(a) < a.length * .7) continue;
     if (lines[i].t - lines[i - 1].t < 4) continue;
     ok.push(i);
   }
@@ -408,7 +430,7 @@ async function prepQ(q) {
     const lrcId = sp.lrc;
     const lines = await loadLrc(lrcId), i = pickLine(lines);
     if (i < 0) throw new Error("找不到適合的句子");
-    G.cur = { lines, idx: i, lyric: lines[i - 1].text + "　[" + lines[i].text + "]", src: "sp", uri: sp.uri, lrcId,
+    G.cur = { lines, idx: i, en: isEnText(lines.map(l => l.text).join(" ")), lyric: lines[i - 1].text + "　[" + lines[i].text + "]", src: "sp", uri: sp.uri, lrcId,
               start: Math.max(0, lines[Math.max(0, i - 3)].t - 1.5), stop: cutPoint(lines[i - 1], lines[i]) };
     G.cur.start = Math.max(G.cur.start, G.cur.stop - MAX_CLIP); // never play more than 20 seconds
     return true;
@@ -487,12 +509,13 @@ async function startQuestion() {
 function renderLyric(states) {
   let idx = 0;
   const html = esc(G.cur.lyric).replace(/\[(.+?)\]/g, (_, word) => {
-    const boxes = [...norm(word)].map(ch => {
+    const en = G.cur.en, wc = en ? " word" : "";
+    const boxes = unitsOf(word, en).map(ch => {
       const i = idx++;
       const st = states ? states[i] : null;
-      if (st) return `<span class="box ${st.cls}">${esc(st.ch)}</span>`;
-      if (G.hints.has(i)) return `<span class="box hint">${esc(ch)}</span>`;
-      return `<span class="box star">★</span>`;
+      if (st) return `<span class="box${wc} ${st.cls}">${esc(st.ch)}</span>`;
+      if (G.hints.has(i)) return `<span class="box${wc} hint">${esc(ch)}</span>`;
+      return `<span class="box${wc} star">${en ? "★".repeat(Math.min(wkey(ch).length, 8)) : "★"}</span>`;
     }).join("");
     return `<span class="boxes">${boxes}</span>`;
   });
@@ -530,22 +553,22 @@ function renderScores(target = "scores") {
 function lockAnswer() {
   if (G.locked) return;
   if (!G.cur || !G.cur.lyric) return;
-  const ans = [...blanksOf()];
-  const guess = [...norm($("answerInput").value)];
+  const ans = ansUnits();
+  const guess = unitsOf($("answerInput").value, G.cur.en);
   if (!guess.length) return alertMsg("請先輸入答案");
+  const hit = G.cur.en ? matchWords(ans, guess) : ans.map((c, k) => sameCh(guess[k], c));
   G.locked = true; stopTimer(); stopMic(); $("answerInput").disabled = true;
   $("singPrompt").classList.add("hidden");
   const states = ans.map(() => null);
   drumroll();
   // reveal one character at a time, show-style
   ans.forEach((ch, i) => setTimeout(() => {
-    const g = guess[i] || "　";
-    const ok = sameCh(g, ch);
+    const ok = hit[i], g = ok && G.cur.en ? ch : guess[i] || (G.cur.en ? "—" : "　");
     states[i] = { ch: g, cls: ok ? "ok" : "bad" };
     renderLyric(states);
     if (ok) { beep(880 + i * 60, .12); setTimeout(() => beep(1320 + i * 60, .1), 70); } // rising ding per right character
     else buzz(); // low buzz per wrong one
-    if (i === ans.length - 1) setTimeout(() => finish(ans.filter((c, k) => sameCh(guess[k], c)).length / ans.length), 500);
+    if (i === ans.length - 1) setTimeout(() => finish(hit.filter(Boolean).length / ans.length), 500);
   }, 450 * (i + 1)));
 }
 
@@ -556,7 +579,7 @@ function finish(score) {
   if (frac > 0 && frac < 1) {
     const p = Math.round(prize() * frac / 100) * 100; t.money += p;
     const pct = Math.round(frac * 100);
-    $("result").textContent = `答對 ${pct}%！+${fmt(p)}（全對才能爬上下一階）正確答案：${blanksOf()}`; $("result").className = "result partial";
+    $("result").textContent = `答對 ${pct}%！+${fmt(p)}（全對才能爬上下一階）正確答案：${ansText()}`; $("result").className = "result partial";
     beep(660, .2);
   } else if (frac === 1) {
     const p = prize(); t.money += p; t.level = Math.min(t.level + 1, LADDER.length);
@@ -564,7 +587,7 @@ function finish(score) {
     beep(880, .15); setTimeout(() => beep(1320, .25), 150);
     if (t.level === LADDER.length) confetti();
   } else {
-    $("result").textContent = `答錯了！正確答案：${blanksOf()}`; $("result").className = "result bad";
+    $("result").textContent = `答錯了！正確答案：${ansText()}`; $("result").className = "result bad";
     beep(200, .4);
   }
   renderLadder(); renderScores();
@@ -579,7 +602,7 @@ function hostJudge(ok) {
 
 function revealAnswer(silent) {
   if (!G.cur.lyric) return;
-  const ans = [...blanksOf()];
+  const ans = ansUnits();
   if (silent === true) { renderLyric(ans.map(ch => ({ ch, cls: "ok" }))); }
   else { // flip the stars one by one with a chime
     const st = ans.map(() => null);
@@ -593,7 +616,7 @@ function revealAnswer(silent) {
 
 function giveHint() {
   if (G.locked || !G.cur.lyric) return;
-  const ans = [...blanksOf()];
+  const ans = ansUnits();
   const remaining = ans.map((_, i) => i).filter(i => !G.hints.has(i));
   if (remaining.length <= 1) return alertMsg("不能再提示了");
   G.hints.add(remaining[Math.floor(Math.random() * remaining.length)]);
@@ -788,9 +811,9 @@ const cleanTitle = s => s.replace(/\s*[-–]\s*.*$/, "").replace(/\s*[(（\[【]
 function trackToQ(t) {
   if (!t || t.type && t.type !== "track" || t.is_local || !t.uri) return null;
   const artist = (t.artists || []).map(a => a.name)[0] || "";
-  const title = toTW(cleanTitle(t.name));
-  if (!hasCJK(title + artist)) return null; // the game only works with Chinese lyrics
-  return { title, artist: toTW(artist), uri: t.uri, dur: t.duration_ms / 1000 };
+  const title = hasCJK(t.name) ? toTW(cleanTitle(t.name)) : cleanTitle(t.name);
+  // Chinese and English lyrics are supported; other languages get skipped when no usable line is found
+  return { title: hasCJK(title) ? title : cleanTitle(t.name), artist: hasCJK(artist) ? toTW(artist) : artist, uri: t.uri, dur: t.duration_ms / 1000 };
 }
 function dedupe(list) { const seen = new Set(); return list.filter(q => q && !seen.has(q.uri) && seen.add(q.uri)); }
 async function spPages(path) {
@@ -875,7 +898,7 @@ function toggleMic() {
   if (rec) return stopMic();
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return alertMsg("這個瀏覽器不支援語音辨識，請用 Chrome，或由主持人手動輸入");
-  const me = new SR(); rec = me; me.lang = "zh-TW"; me.interimResults = true; me.continuous = true;
+  const me = new SR(); rec = me; me.lang = G.cur && G.cur.en ? "en-US" : "zh-TW"; me.interimResults = true; me.continuous = true;
   const base = $("answerInput").value; // keep whatever was already typed
   // ignore late results that arrive after the mic was stopped (they used to refill a cleared box)
   me.onresult = e => { if (rec !== me) return; $("answerInput").value = base + toTW([...e.results].map(r => r[0].transcript).join("")); };
@@ -934,8 +957,8 @@ function setPool(v) {
   document.querySelectorAll('input[name=pool]').forEach(r => r.checked = r.value === v);
   $("jayCapRow").classList.toggle("hidden", v !== "all"); // cap only applies to the built-in mix
   $("plUrlRow").classList.toggle("hidden", v !== "url");
-  const hint = { url: "開始遊戲時會讀取歌單裡的歌。只保留華語歌，找不到同步歌詞的歌會自動跳過。Spotify 官方製作的歌單（例如 Top 50、編輯精選）可能讀不到，可以先把歌加到你自己的歌單。",
-                 top: "用你 Spotify 帳號最近 4 週、6 個月和全部時間最常聽的歌（最多約 150 首，只保留華語歌）。第一次使用要重新按「連接 Spotify」，同意讀取收聽紀錄。" }[v];
+  const hint = { url: "開始遊戲時會讀取歌單裡的歌。支援華語和英文歌，找不到同步歌詞的歌會自動跳過。Spotify 官方製作的歌單（例如 Top 50、編輯精選）可能讀不到，可以先把歌加到你自己的歌單。",
+                 top: "用你 Spotify 帳號最近 4 週、6 個月和全部時間最常聽的歌（最多約 150 首，華語和英文歌都可以）。第一次使用要重新按「連接 Spotify」，同意讀取收聽紀錄。" }[v];
   $("poolHint").textContent = hint || ""; $("poolHint").classList.toggle("hidden", !hint);
 }
 $("plUrl").value = localStorage.getItem("ms_plurl") || "";
