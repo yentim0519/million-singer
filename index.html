@@ -113,9 +113,10 @@
 </style>
 </head>
 <body>
+<button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v25</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v26</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -967,6 +968,112 @@ setPool(localStorage.getItem("ms_pool") || "all");
 $("spRedirectShow").textContent = SP_REDIRECT;
 setSrc(SRC);
 spHandleRedirect();
+/* ---------- UI language (中文 / English) ---------- */
+// Translates the interface text only; lyrics, song titles and team names are left alone.
+const I18N = {
+  "百萬歌王 · 歌詞挑戰": "Million Singer · Lyrics Challenge", "百萬歌王": "Million Singer",
+  "歌詞挑戰 · 唱對就晉級，唱錯就扣分！": "Lyrics challenge · Sing it right to climb the ladder!",
+  "① 隊伍": "① Teams", "＋ 新增隊伍": "＋ Add team", "－ 移除隊伍": "－ Remove team",
+  "② 規則": "② Rules", "隨機出題順序": "Shuffle song order", "歌曲範圍：": "Songs:", "全部歌手": "All artists",
+  "🎹 只有周杰倫": "🎹 Jay Chou only", "🎧 Spotify 歌單「2000s Chinese 回憶殺」（95 首）": "🎧 Spotify playlist “2000s Chinese 回憶殺” (95 songs)",
+  "🔗 貼 Spotify 歌單連結": "🔗 Paste a Spotify playlist link", "⭐ 我最常聽的歌": "⭐ My most-played songs",
+  "周杰倫每場最多": "Max Jay Chou songs per game:", "首": "songs",
+  "玩法：音樂播到一半突然停止，輪到的隊伍必須": "How to play: the music suddenly stops and the team whose turn it is must ",
+  "接著唱出": "sing the next line",
+  "消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階獎金，最後獎金最高的隊伍獲勝！": "! The host types what they sang (or uses 🎙 dictation), then locks it in and it's revealed word by word. Get it right to climb one prize level. The team with the most money at the end wins!",
+  "🎧 用 Spotify 登入": "🎧 Log in with Spotify", "🔄 重新登入": "🔄 Log in again", "登出": "Log out",
+  "尚未連接": "Not connected", "進階設定（用自己的 Spotify App）": "Advanced (use your own Spotify app)",
+  "到": "Go to", "建立 App → Redirect URI 填": "→ create an app → set Redirect URI to", "→ 勾選": "→ tick",
+  "與": "and", "→ 存檔後把 Client ID 貼到上面。": "→ save, then paste the Client ID above.",
+  "🎤 開始遊戲": "🎤 Start game", "③ 題庫": "③ Song bank", "歌名": "Title", "歌手（選填）": "Artist (optional)",
+  "歌詞（把要猜的字用 [ ] 括起來）": "Lyric (put the part to guess in [ ])", "＋ 加入題目": "＋ Add song",
+  "⬇ 匯出題庫": "⬇ Export", "⬆ 匯入題庫": "⬆ Import", "↺ 2000年代金曲包": "↺ 2000s hits pack",
+  "獎金階梯": "Prize ladder", "輪到": "Turn:", "· 第": "· Question", "題": "", "🎤 換你唱！": "🎤 Your turn to sing!",
+  "🔒 鎖定答案": "🔒 Lock answer", "🔄 換一句（1 次）": "🔄 New line (1×)", "💡 提示一字（獎金減半）": "💡 Hint (half prize)",
+  "🎵 播放音樂": "🎵 Play music", "🎵 播放中…": "🎵 Playing…", "👀 公布答案": "👀 Show answer", "下一題 ➜": "Next ➜",
+  "主持人判定：✔ 對": "Host: ✔ Right", "主持人判定：✘ 錯": "Host: ✘ Wrong", "結束遊戲": "End game",
+  "計分板": "Scoreboard", "🏆 最終結果": "🏆 Final results", "再玩一次": "Play again", "刪除": "Delete",
+  "題庫是空的，請新增題目。": "The song bank is empty. Add a song.", "🎶 選一首歌": "🎶 Pick a song",
+  "🔀 都不會？換一組（1 次）": "🔀 Don't know any? New set (1×)", "載入歌詞中…": "Loading lyrics…",
+  "答案公布（本題不計分）": "Answer shown (no score this round)", "沒有人得分 😅": "Nobody scored 😅",
+  "輸入參賽者唱出的歌詞": "Type the lyrics the contestant sang", "用麥克風辨識唱出的歌詞": "Use the mic to recognize the sung lyrics",
+  "貼上 Spotify 歌單或專輯連結，例如 https://open.spotify.com/playlist/…": "Paste a Spotify playlist or album link, e.g. https://open.spotify.com/playlist/…",
+  "留空就用內建的": "Leave empty to use the built-in one", "例：茉莉花": "e.g. 茉莉花", "例：民謠": "e.g. Folk",
+  "例：好一朵美麗的[茉莉花]": "e.g. 好一朵美麗的[茉莉花]",
+  "請填歌名，並在歌詞中用 [ ] 標出要猜的字": "Enter a title and mark the part to guess with [ ]",
+  "檔案格式錯誤": "Invalid file format", "Spotify 還在連接中，請稍等一下再按": "Spotify is still connecting, try again in a moment",
+  "至少需要一隊": "You need at least one team", "題庫是空的": "The song bank is empty",
+  "讀取你最常聽的歌…": "Loading your most-played songs…", "讀取歌單中…": "Loading playlist…",
+  "這份清單裡沒有可以玩的歌": "No playable songs in this list", "題庫裡沒有周杰倫的歌": "No Jay Chou songs in the bank",
+  "Spotify 上找不到這首歌或對應的歌詞": "Couldn't find this song or its synced lyrics", "找不到適合的句子": "No suitable line found",
+  "這題不能換句": "Can't change the line for this song", "每題只能換一次句": "You can only change the line once per song",
+  "請先輸入答案": "Enter an answer first", "不能再提示了": "No more hints", "尚未登入 Spotify": "Not logged in to Spotify",
+  "登入中…": "Logging in…", "連接中…": "Connecting…", "尚未連接（按「連接 Spotify」登入）": "Not connected (press “Log in with Spotify”)",
+  "✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放": "✅ Connected to Spotify — music will play through Spotify",
+  "Spotify 播放器離線，重新整理頁面試試": "Spotify player went offline — try reloading the page",
+  "需要 Spotify Premium 才能在網頁播放": "Spotify Premium is required to play in the browser",
+  "請貼上 Spotify 歌單或專輯連結（open.spotify.com/playlist/… 或 /album/…）": "Paste a Spotify playlist or album link (open.spotify.com/playlist/… or /album/…)",
+  "請重新按「連接 Spotify」，同意讀取歌單的權限": "Press “Log in with Spotify” again and allow reading playlists",
+  "請重新按「連接 Spotify」，同意讀取你的收聽紀錄": "Press “Log in with Spotify” again and allow reading your listening history",
+  "Spotify 尚未連接": "Spotify isn't connected",
+  "這個瀏覽器不支援語音辨識，請用 Chrome，或由主持人手動輸入": "This browser doesn't support speech recognition. Use Chrome, or have the host type it.",
+  "開始遊戲時會讀取歌單裡的歌。支援華語和英文歌，找不到同步歌詞的歌會自動跳過。Spotify 官方製作的歌單（例如 Top 50、編輯精選）可能讀不到，可以先把歌加到你自己的歌單。": "Songs are loaded when the game starts. Chinese and English songs work; songs without synced lyrics are skipped. Playlists made by Spotify (Top 50, editorial) may not load — copy the songs into your own playlist first.",
+  "用你 Spotify 帳號最近 4 週、6 個月和全部時間最常聽的歌（最多約 150 首，華語和英文歌都可以）。第一次使用要重新按「連接 Spotify」，同意讀取收聽紀錄。": "Uses your most-played songs from the last 4 weeks, 6 months and all time (up to ~150; Chinese and English). The first time, press “Log in with Spotify” again to allow reading your listening history.",
+};
+const I18N_RX = [
+  [/^答對 (\d+)%！\+(\S+)（全對才能爬上下一階）正確答案：([\s\S]*)$/, "$1% right! +$2 (get it all right to climb) Answer: $3"],
+  [/^答對了！\+(.+)$/, "Correct! +$1"], [/^答錯了！正確答案：([\s\S]*)$/, "Wrong! Answer: $1"],
+  [/^已爬到第 (\d+) 階$/, "Level $1"], [/^(.+) 獲勝！ (.+)$/, "$1 wins! $2"], [/^隊伍 ?(\d+)$/, "Team $1"],
+  [/^🎲 每次隨機抽一句歌詞(.*)$/, "🎲 Random lyric line each time$1"],
+  [/^([\s\S]+)，自動換下一首…$/, (m, a) => tr(a) + " — skipping to the next song…"],
+  [/^讀不到這個歌單（(.*)）。[\s\S]*$/, "Couldn't read this playlist ($1). Playlists made by Spotify may not load — copy the songs into your own playlist and paste that link."],
+  [/^Spotify 播放失敗：(.*)$/, (m, a) => "Spotify playback failed: " + tr(a)], [/^Spotify 登入取消：(.*)$/, "Spotify login cancelled: $1"],
+  [/^Spotify 登入失敗：(.*)$/, "Spotify login failed: $1"], [/^此瀏覽器無法播放 Spotify：(.*)$/, "This browser can't play Spotify: $1"],
+  [/^登入過期，請重新連接：(.*)$/, (m, a) => "Login expired, please log in again: " + tr(a)], [/^登入失效，請重新連接：(.*)$/, "Login invalid, please log in again: $1"],
+  [/^語音辨識錯誤：(.*)$/, "Speech recognition error: $1"],
+];
+let LANG = localStorage.getItem("ms_lang") || "zh";
+const trOrig = new WeakMap(); // node -> original Chinese text
+function tr(s) {
+  const k = s.replace(/\s+/g, " ").trim();
+  if (!k || !/[一-鿿]/.test(k)) return s;
+  let out = I18N[k];
+  if (out == null) for (const [rx, to] of I18N_RX) if (rx.test(k)) { out = k.replace(rx, to); break; }
+  if (out == null) return s;
+  const lead = s.match(/^\s*/)[0] ? " " : "", tail = s.match(/\s*$/)[0] ? " " : "";
+  return lead + out + tail;
+}
+const trSkip = el => el && el.closest && el.closest(".c, .box, .pick, #songTitle small, #turnName, .qitem b, .team .name, #winner, [data-notr]");
+function trNode(n) {
+  if (n.nodeType === 3) {
+    if (trSkip(n.parentElement)) return;
+    let orig = trOrig.get(n);
+    if (orig == null || (n.data !== orig && n.data !== tr(orig))) { orig = n.data; trOrig.set(n, orig); } // text was replaced by the game
+    const want = LANG === "en" ? tr(orig) : orig;
+    if (n.data !== want) n.data = want;
+  } else if (n.nodeType === 1) {
+    for (const a of ["placeholder", "title"]) if (n.hasAttribute(a)) {
+      const key = "data-zh-" + a; if (!n.hasAttribute(key) || (n.getAttribute(a) !== n.getAttribute(key) && n.getAttribute(a) !== tr(n.getAttribute(key)))) n.setAttribute(key, n.getAttribute(a));
+      const orig = n.getAttribute(key), want = LANG === "en" ? tr(orig) : orig;
+      if (n.getAttribute(a) !== want) n.setAttribute(a, want);
+    }
+    if (n.tagName === "SCRIPT" || n.tagName === "STYLE") return;
+    n.childNodes.forEach(trNode);
+  }
+}
+function trAll() {
+  trNode(document.body);
+  document.title = LANG === "en" ? I18N["百萬歌王 · 歌詞挑戰"] : "百萬歌王 · 歌詞挑戰";
+  document.documentElement.lang = LANG === "en" ? "en" : "zh-Hant";
+  $("langBtn").textContent = LANG === "en" ? "中文" : "English";
+}
+function toggleLang() { LANG = LANG === "en" ? "zh" : "en"; localStorage.setItem("ms_lang", LANG); trAll(); }
+new MutationObserver(ms => { for (const m of ms) {
+  if (m.type === "characterData") trNode(m.target);
+  else if (m.type === "attributes") trNode(m.target);
+  else m.addedNodes.forEach(trNode);
+} }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title"] });
+trAll();
 </script>
 </body>
 </html>
