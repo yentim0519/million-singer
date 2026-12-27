@@ -1,0 +1,949 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<link rel="preconnect" href="https://accounts.spotify.com">
+<link rel="preconnect" href="https://api.spotify.com">
+<link rel="preconnect" href="https://sdk.scdn.co">
+<link rel="preload" href="https://sdk.scdn.co/spotify-player.js" as="script">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>百萬歌王 · 歌詞挑戰</title>
+<style>
+  :root {
+    --bg: #12091f; --panel: #1f1235; --panel2: #2b1a48; --gold: #ffcc33; --gold2: #ff9f1a;
+    --text: #f5efff; --muted: #a998c8; --ok: #2ecc71; --bad: #ff4d6d; --accent: #b86bff;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    background: radial-gradient(ellipse at top, #3a1a66 0%, var(--bg) 60%); color: var(--text); min-height: 100vh;
+  }
+  header { text-align: center; padding: 18px 0 6px; }
+  header h1 {
+    margin: 0; font-size: 42px; letter-spacing: 6px;
+    background: linear-gradient(180deg, #fff3b0, var(--gold) 40%, var(--gold2)); -webkit-background-clip: text; color: transparent;
+    text-shadow: 0 0 30px rgba(255, 204, 51, .25);
+  }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .hidden { display: none !important; }
+  .wrap { max-width: 1200px; margin: 0 auto; padding: 16px; }
+  .panel { background: var(--panel); border: 1px solid #3d2766; border-radius: 16px; padding: 18px; }
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 10px; padding: 10px 16px;
+    background: var(--panel2); color: var(--text); transition: transform .08s, filter .15s;
+  }
+  button:hover { filter: brightness(1.2); }
+  button:active { transform: scale(.97); }
+  button.gold { background: linear-gradient(180deg, var(--gold), var(--gold2)); color: #2a1600; font-weight: 700; }
+  button.ok { background: var(--ok); color: #062b14; font-weight: 700; }
+  button.bad { background: var(--bad); color: #2b0610; font-weight: 700; }
+  button.small { padding: 6px 10px; font-size: 13px; }
+  input, textarea {
+    font: inherit; background: #140a24; color: var(--text); border: 1px solid #4a3378; border-radius: 8px; padding: 8px 10px; width: 100%;
+  }
+  label { font-size: 13px; color: var(--muted); display: block; margin-bottom: 4px; }
+  h2 { margin: 0 0 12px; font-size: 20px; color: var(--gold); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 900px) { .grid2, .game { grid-template-columns: 1fr !important; } }
+
+  /* Setup */
+  .teams input { margin-bottom: 8px; }
+  .qlist { max-height: 420px; overflow: auto; margin-top: 10px; }
+  .qitem { background: var(--panel2); border-radius: 10px; padding: 10px; margin-bottom: 8px; display: flex; gap: 10px; align-items: flex-start; }
+  .qitem .info { flex: 1; font-size: 14px; }
+  .qitem .info b { color: var(--gold); }
+  .qitem .info .lyric { color: var(--muted); margin-top: 4px; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 6px; line-height: 1.5; }
+
+  /* Game */
+  .game { display: grid; grid-template-columns: 220px 1fr 240px; gap: 16px; }
+  .ladder { display: flex; flex-direction: column-reverse; gap: 4px; }
+  .rung { padding: 7px 12px; border-radius: 8px; background: var(--panel2); display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; color: var(--muted); }
+  .rung.done { color: var(--ok); }
+  .rung.current { background: linear-gradient(90deg, var(--gold), var(--gold2)); color: #2a1600; font-weight: 700; transform: scale(1.04); }
+  .rung.top { border: 1px solid var(--gold); }
+
+  .stage { text-align: center; display: flex; flex-direction: column; gap: 16px; }
+  .turn { font-size: 18px; color: var(--muted); }
+  .turn b { color: var(--gold); font-size: 24px; }
+  .song { font-size: 26px; font-weight: 700; }
+  .song small { display: block; font-size: 15px; color: var(--muted); font-weight: 400; margin-top: 4px; }
+  .lyric-line { font-size: 30px; line-height: 1.8; padding: 20px; background: #140a24; border-radius: 14px; min-height: 120px; }
+  .boxes { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: center; vertical-align: middle; }
+  .box {
+    width: 48px; height: 56px; border-radius: 8px; border: 2px solid var(--gold); display: inline-flex; align-items: center; justify-content: center;
+    font-size: 28px; font-weight: 700; background: #24143e; transition: background .3s, transform .3s;
+  }
+  .picker { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .pick { min-width: 190px; padding: 18px 16px; font-size: 22px; border: 2px solid var(--gold); background: #24143e; display: flex; flex-direction: column; gap: 6px; }
+  .pick small { font-size: 15px; color: var(--muted); }
+  .pick:hover { background: #3a2266; box-shadow: 0 0 18px rgba(255,204,51,.35); }
+  .box.star { color: var(--gold); font-size: 26px; text-shadow: 0 0 8px rgba(255,204,51,.6); }
+  .box.ok { background: var(--ok); border-color: var(--ok); color: #062b14; animation: pop .35s; }
+  .box.bad { background: var(--bad); border-color: var(--bad); color: #2b0610; animation: shake .4s; }
+  .box.hint { background: #4a3378; }
+  @keyframes pop { 50% { transform: scale(1.2); } }
+  @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  .answer-row { display: flex; gap: 10px; justify-content: center; }
+  .answer-row input { max-width: 380px; font-size: 22px; text-align: center; }
+  .timer { font-size: 54px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--gold); }
+  .timer.low { color: var(--bad); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { opacity: .5; } }
+  .lyric-line .c { color: #6f5f8f; transition: color .12s, text-shadow .12s; }
+  .lyric-line .c.lit { color: #fff3b0; text-shadow: 0 0 10px var(--gold), 0 0 22px var(--gold2); }
+  .now-line { font-size: 26px; min-height: 36px; color: #fff3b0; text-shadow: 0 0 12px rgba(255,204,51,.5); }
+  .sing { font-size: 44px; font-weight: 900; color: var(--accent); animation: pulse 1s infinite; }
+  #micBtn.rec { background: var(--bad); animation: pulse 1s infinite; }
+  .result { font-size: 30px; font-weight: 800; min-height: 40px; }
+  .result.partial { color: var(--gold); font-size: 22px; }
+  .result.ok { color: var(--ok); } .result.bad { color: var(--bad); }
+
+  .scores .team { background: var(--panel2); border-radius: 10px; padding: 12px; margin-bottom: 8px; border: 2px solid transparent; }
+  .scores .team.active { border-color: var(--gold); box-shadow: 0 0 18px rgba(255, 204, 51, .3); }
+  .scores .team .name { font-weight: 700; }
+  .scores .team .money { font-size: 22px; color: var(--gold); font-variant-numeric: tabular-nums; }
+
+  .final { text-align: center; }
+  .final .winner { font-size: 48px; color: var(--gold); margin: 20px 0; }
+  .confetti { position: fixed; top: -20px; width: 10px; height: 16px; pointer-events: none; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>百萬歌王</h1>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v24</span></p>
+</header>
+
+<!-- ===== SETUP ===== -->
+<div id="setup" class="wrap">
+  <div class="grid2">
+    <div class="panel">
+      <h2>① 隊伍</h2>
+      <div class="teams" id="teamInputs"></div>
+      <div class="row">
+        <button class="small" onclick="addTeam()">＋ 新增隊伍</button>
+        <button class="small" onclick="removeTeam()">－ 移除隊伍</button>
+      </div>
+      <h2 style="margin-top:20px">② 規則</h2>
+      <div class="row" style="margin-top:10px">
+        <label style="margin:0"><input type="checkbox" id="shuffle" checked style="width:auto"> 隨機出題順序</label>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <label style="margin:0">歌曲範圍：</label>
+        <label style="margin:0"><input type="radio" name="pool" value="all" style="width:auto" onchange="setPool(this.value)"> 全部歌手</label>
+        <label style="margin:0"><input type="radio" name="pool" value="jay" style="width:auto" onchange="setPool(this.value)"> 🎹 只有周杰倫</label>
+        <label style="margin:0"><input type="radio" name="pool" value="pl" style="width:auto" onchange="setPool(this.value)"> 🎧 Spotify 歌單「2000s Chinese 回憶殺」（95 首）</label>
+        <label style="margin:0"><input type="radio" name="pool" value="url" style="width:auto" onchange="setPool(this.value)"> 🔗 貼 Spotify 歌單連結</label>
+        <label style="margin:0"><input type="radio" name="pool" value="top" style="width:auto" onchange="setPool(this.value)"> ⭐ 我最常聽的歌</label>
+      </div>
+      <div class="row hidden" style="margin-top:10px" id="plUrlRow">
+        <input id="plUrl" placeholder="貼上 Spotify 歌單或專輯連結，例如 https://open.spotify.com/playlist/…" autocomplete="off" oninput="localStorage.setItem('ms_plurl', this.value.trim())">
+      </div>
+      <div class="hint hidden" id="poolHint"></div>
+      <div class="row" style="margin-top:10px" id="jayCapRow">
+        <label style="margin:0">周杰倫每場最多</label>
+        <input type="number" id="jayCap" min="0" max="34" style="width:70px" oninput="localStorage.setItem('ms_jaycap', this.value)">
+        <label style="margin:0">首</label>
+      </div>
+      <div class="hint">玩法：音樂播到一半突然停止，輪到的隊伍必須<b>接著唱出</b>消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階獎金，最後獎金最高的隊伍獲勝！</div>
+      <h2 style="margin-top:20px">④ Spotify</h2>
+      <div id="spSetup" style="margin-top:10px">
+        <div class="row" style="flex-wrap:nowrap;align-items:center">
+          <button class="gold" id="spLoginBtn" onclick="spLogin()">🎧 用 Spotify 登入</button>
+          <button class="small hidden" id="spLogoutBtn" onclick="spLogout()">登出</button>
+        </div>
+        <div class="hint" id="spStatus">尚未連接</div>
+        <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">進階設定（用自己的 Spotify App）</summary>
+          <label style="margin-top:8px">Spotify Client ID</label>
+          <input id="spClient" placeholder="留空就用內建的" autocomplete="off">
+          <div class="hint">到 <b>developer.spotify.com/dashboard</b> 建立 App → Redirect URI 填 <code id="spRedirectShow"></code> →
+            勾選 <b>Web API</b> 與 <b>Web Playback SDK</b> → 存檔後把 Client ID 貼到上面。</div>
+        </details>
+      </div>
+      <div style="margin-top:20px"><button class="gold" style="width:100%;font-size:20px" onclick="startGame()">🎤 開始遊戲</button></div>
+    </div>
+
+    <div class="panel">
+      <h2>③ 題庫</h2>
+      <div class="grid2" style="gap:8px">
+        <div><label>歌名</label><input id="qTitle" placeholder="例：茉莉花"></div>
+        <div><label>歌手（選填）</label><input id="qArtist" placeholder="例：民謠"></div>
+      </div>
+      <div style="margin-top:8px">
+        <label>歌詞（把要猜的字用 [ ] 括起來）</label>
+        <input id="qLyric" placeholder="例：好一朵美麗的[茉莉花]">
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="gold small" onclick="addQuestion()">＋ 加入題目</button>
+        <button class="small" onclick="exportQs()">⬇ 匯出題庫</button>
+        <button class="small" onclick="document.getElementById('importFile').click()">⬆ 匯入題庫</button>
+        <button class="small" onclick="resetSamples()">↺ 2000年代金曲包</button>
+        <input type="file" id="importFile" accept=".json" class="hidden" onchange="importQs(event)">
+      </div>
+      <div class="qlist" id="qlist"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== GAME ===== -->
+<div id="game" class="wrap hidden">
+  <div class="game">
+    <div class="panel"><h2>獎金階梯</h2><div class="ladder" id="ladder"></div></div>
+
+    <div class="panel stage">
+      <div class="turn">輪到 <b id="turnName"></b> · 第 <span id="qNum"></span> / <span id="qTotal"></span> 題</div>
+      <div class="song" id="songTitle"></div>
+      <div class="lyric-line" id="lyricLine"></div>
+      <div class="sing hidden" id="singPrompt">🎤 換你唱！</div>
+      <div class="answer-row">
+        <input id="answerInput" placeholder="輸入參賽者唱出的歌詞" autocomplete="off">
+        <button id="micBtn" onclick="toggleMic()" title="用麥克風辨識唱出的歌詞">🎙</button>
+        <button class="gold" onclick="lockAnswer()">🔒 鎖定答案</button>
+      </div>
+      <div class="result" id="result"></div>
+      <div class="row" style="justify-content:center">
+        <button id="rerollBtn" onclick="reroll()">🔄 換一句（1 次）</button>
+        <button onclick="giveHint()">💡 提示一字（獎金減半）</button>
+        <button id="musicBtn" onclick="playClip()">🎵 播放音樂</button>
+        <button onclick="revealAnswer()">👀 公布答案</button>
+        <button class="gold" id="nextBtn" onclick="nextQuestion()">下一題 ➜</button>
+      </div>
+      <div class="row" style="justify-content:center">
+        <button class="small" onclick="hostJudge(true)">主持人判定：✔ 對</button>
+        <button class="small" onclick="hostJudge(false)">主持人判定：✘ 錯</button>
+        <button class="small" onclick="endGame()">結束遊戲</button>
+      </div>
+    </div>
+
+    <div class="panel scores"><h2>計分板</h2><div id="scores"></div></div>
+  </div>
+</div>
+
+<!-- ===== FINAL ===== -->
+<div id="final" class="wrap hidden">
+  <div class="panel final">
+    <h2>🏆 最終結果</h2>
+    <div class="winner" id="winner"></div>
+    <div id="finalScores" style="max-width:400px;margin:0 auto" class="scores"></div>
+    <div style="margin-top:20px"><button class="gold" onclick="backToSetup()">再玩一次</button></div>
+  </div>
+</div>
+
+<script>
+const LADDER = [10000, 20000, 30000, 50000, 80000, 120000, 200000, 350000, 600000, 1000000];
+const SAMPLES = [
+  { title: "茉莉花", artist: "中國民謠", lyric: "好一朵美麗的[茉莉花]", url: "" },
+  { title: "兩隻老虎", artist: "兒歌", lyric: "兩隻老虎 兩隻老虎 跑得快 跑得快 一隻沒有[耳朵] 一隻沒有[尾巴]", url: "" },
+  { title: "小星星", artist: "兒歌", lyric: "一閃一閃亮晶晶 滿天都是[小星星]", url: "" },
+  { title: "生日快樂歌", artist: "經典", lyric: "祝你生日快樂 祝你[生日快樂]", url: "" },
+  { title: "倫敦鐵橋垮下來", artist: "兒歌", lyric: "倫敦鐵橋垮下來 垮下來 垮下來 倫敦鐵橋[垮下來]", url: "" },
+];
+
+const AUTO_SONGS = [{"title":"晴天","artist":"周杰倫","url":"https://www.youtube.com/watch?v=DYptgVvkVLQ","lrc":33133657,"sync":-0.9},{"title":"七里香","artist":"周杰倫","url":"https://www.youtube.com/watch?v=Bbp9ZaJD_eA","lrc":24783911,"sync":-0.9},{"title":"稻香","artist":"周杰倫","url":"https://www.youtube.com/watch?v=sHD_z90ZKV0","lrc":32371937,"sync":-0.9},{"title":"簡單愛","artist":"周杰倫","url":"https://www.youtube.com/watch?v=Y4xCVlyCvX4","lrc":16161154,"sync":-0.9},{"title":"倔強","artist":"五月天","url":"https://www.youtube.com/watch?v=R2s-H_crYkc","lrc":20994941,"sync":-0.25,"checked":1},{"title":"突然好想你","artist":"五月天","url":"https://www.youtube.com/watch?v=hCU0NbG9aOA","lrc":30622682,"sync":-0.9},{"title":"日不落","artist":"蔡依林","url":"https://www.youtube.com/watch?v=Kp3bJvuPnIk","lrc":36619136,"sync":-0.9},{"title":"唯一","artist":"王力宏","url":"https://www.youtube.com/watch?v=P7Qv4AV_StM","lrc":31506686,"sync":-0.9},{"title":"遇見","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=WObbdwgB41c","lrc":34910349,"sync":-0.2,"checked":1},{"title":"勇氣","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=qzfi7cM4zW0","lrc":41671828,"sync":-0.9},{"title":"Super Star","artist":"S.H.E","url":"https://www.youtube.com/watch?v=gr5fNKK2FaA","lrc":30363509,"sync":-0.9},{"title":"江南","artist":"林俊傑","url":"https://www.youtube.com/watch?v=G97_rOdHcnY","lrc":32247725,"sync":-0.9},{"title":"隱形的翅膀","artist":"張韶涵","url":"https://www.youtube.com/watch?v=be2wvNFTLMc","lrc":38489288,"sync":-0.35,"checked":1},{"title":"童話","artist":"光良","url":"https://www.youtube.com/watch?v=0FJ1BCbTlXg","lrc":6523635,"sync":-0.8,"checked":1},{"title":"最初的夢想","artist":"范瑋琪","url":"https://www.youtube.com/watch?v=wGAmgmZg-48","lrc":23714020,"sync":-0.15,"checked":1},{"title":"曖昧","artist":"楊丞琳","url":"https://www.youtube.com/watch?v=mebzXfWi87E","lrc":33221417,"sync":-0.9},{"title":"小情歌","artist":"蘇打綠","url":"https://www.youtube.com/watch?v=in8NNzwFa-s","lrc":35125142,"sync":-0.9},{"title":"死了都要愛","artist":"信樂團","url":"https://www.youtube.com/watch?v=p-ehKBc9p9k","lrc":26849805,"sync":-0.9},{"title":"後來","artist":"劉若英","url":"https://www.youtube.com/watch?v=t0igPuDjYUE","lrc":7900194,"sync":-0.9},{"title":"愛你","artist":"王心凌","url":"https://www.youtube.com/watch?v=NAODcPQcy9U","lrc":18416523,"sync":-0.9},{"title":"夜曲","artist":"周杰倫","url":"https://www.youtube.com/watch?v=OyDYW8mZXXg","lrc":20549442,"sync":-1.3,"checked":1},{"title":"說愛你","artist":"蔡依林","url":"https://www.youtube.com/watch?v=TbE-uKi8aMU","lrc":29820267,"sync":-0.9},{"title":"愛情轉移","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=H0X3Nn0oAD4","lrc":24756577,"sync":-1.0,"checked":1},{"title":"十年","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=JM9rx_hN1Ko","lrc":6126351,"sync":-0.9},{"title":"星晴","artist":"周杰倫","url":"https://www.youtube.com/watch?v=sTNJsIcPSvE","lrc":16046813,"sync":-0.9},{"title":"可愛女人","artist":"周杰倫","url":"https://www.youtube.com/watch?v=87VUC4J_0Ps","lrc":17889989,"sync":-0.9},{"title":"龍捲風","artist":"周杰倫","url":"https://www.youtube.com/watch?v=RPWDeLqsN0g","lrc":33003147,"sync":-0.9},{"title":"開不了口","artist":"周杰倫","url":"https://www.youtube.com/watch?v=z-ApWI31EuM","lrc":8328683,"sync":-1.65,"checked":1},{"title":"安靜","artist":"周杰倫","url":"https://www.youtube.com/watch?v=8QbKekf1i5c","lrc":30335722,"sync":-1.35,"checked":1},{"title":"半島鐵盒","artist":"周杰倫","url":"https://www.youtube.com/watch?v=duZDsG3tvoA","lrc":35387740,"sync":-0.9},{"title":"回到過去","artist":"周杰倫","url":"https://www.youtube.com/watch?v=B2kgmkQapKw","lrc":12093339,"sync":-1.15,"checked":1},{"title":"東風破","artist":"周杰倫","url":"https://www.youtube.com/watch?v=qct0JLjaHDc","lrc":15711436,"sync":-0.9},{"title":"以父之名","artist":"周杰倫","url":"https://www.youtube.com/watch?v=AcK9c-6J3ds","lrc":24524156,"sync":-0.9},{"title":"髮如雪","artist":"周杰倫","url":"https://www.youtube.com/watch?v=aaM7qG2ycjk","lrc":22107279,"sync":-0.9},{"title":"一路向北","artist":"周杰倫","url":"https://www.youtube.com/watch?v=xh2-l0yK9qg","lrc":17838325,"sync":-0.9},{"title":"楓","artist":"周杰倫","url":"https://www.youtube.com/watch?v=qzwsQTY-99o","lrc":35603332,"sync":-0.9},{"title":"千里之外","artist":"周杰倫","url":"https://www.youtube.com/watch?v=EKw2plBUesQ","lrc":29897801,"sync":-0.9},{"title":"菊花台","artist":"周杰倫","url":"https://www.youtube.com/watch?v=HPBtJVsLEag","lrc":5216375,"sync":-1.1,"checked":1},{"title":"聽媽媽的話","artist":"周杰倫","url":"https://www.youtube.com/watch?v=_B8RaLCNUZw","lrc":27763945,"sync":-0.9},{"title":"退後","artist":"周杰倫","url":"https://www.youtube.com/watch?v=dS1t79HQ3x4","lrc":16005939,"sync":-0.9},{"title":"青花瓷","artist":"周杰倫","url":"https://www.youtube.com/watch?v=bz4Wkyo-q4o","lrc":32330232,"sync":-0.85,"checked":1},{"title":"蒲公英的約定","artist":"周杰倫","url":"https://www.youtube.com/watch?v=LVpYT6r4Pis","lrc":19819547,"sync":-0.35,"checked":1},{"title":"說好的幸福呢","artist":"周杰倫","url":"https://www.youtube.com/watch?v=mLFhTFiX0uM","lrc":5863098,"sync":-0.9},{"title":"給我一首歌的時間","artist":"周杰倫","url":"https://www.youtube.com/watch?v=wt0RKW3aC84","lrc":7084143,"sync":-0.9},{"title":"彩虹","artist":"周杰倫","url":"https://www.youtube.com/watch?v=WxZvXPTBC0A","lrc":38597276,"sync":-0.9},{"title":"不能說的秘密","artist":"周杰倫","url":"https://www.youtube.com/watch?v=uIWypArI73w","lrc":36248627,"sync":-0.9},{"title":"牛仔很忙","artist":"周杰倫","url":"https://www.youtube.com/watch?v=9o20U91aJdg","lrc":18240574,"sync":-0.9},{"title":"煙花易冷","artist":"周杰倫","url":"https://www.youtube.com/watch?v=WqN-zGDV2uw","lrc":19851706,"sync":-0.4,"checked":1},{"title":"愛在西元前","artist":"周杰倫","url":"https://www.youtube.com/watch?v=eMnrvmxxlsk","lrc":16934109,"sync":-1.55,"checked":1},{"title":"黑色毛衣","artist":"周杰倫","url":"https://www.youtube.com/watch?v=bX33UI9ZPLk","lrc":27294063,"sync":-0.9},{"title":"珊瑚海","artist":"周杰倫","url":"https://www.youtube.com/watch?v=YwIBaKHvxhI","lrc":16005945,"sync":-0.95,"checked":1},{"title":"白色風車","artist":"周杰倫","url":"https://www.youtube.com/watch?v=MpECiskwizY","lrc":5707645,"sync":-1.1,"checked":1},{"title":"霍元甲","artist":"周杰倫","url":"https://www.youtube.com/watch?v=wr-6wwt8RXk","lrc":35060489,"sync":-0.9},{"title":"知足","artist":"五月天","url":"https://www.youtube.com/watch?v=YGl6EYwxNFY","lrc":21169766,"sync":-0.9},{"title":"溫柔","artist":"五月天","url":"https://www.youtube.com/watch?v=nWb_X3ZJQjw","lrc":24893053,"sync":-0.9},{"title":"戀愛ING","artist":"五月天","url":"https://www.youtube.com/watch?v=481nbzUGuuE","lrc":9195459,"sync":-0.9},{"title":"你不是真正的快樂","artist":"五月天","url":"https://www.youtube.com/watch?v=hr8jWDyb1jg","lrc":33491630,"sync":-0.9},{"title":"離開地球表面","artist":"五月天","url":"https://www.youtube.com/watch?v=FWAh3O-OF-o","lrc":11276486,"sync":-0.9},{"title":"天使","artist":"五月天","url":"https://www.youtube.com/watch?v=W1W0eKWQtck","lrc":9262361,"sync":-0.9},{"title":"如煙","artist":"五月天","url":"https://www.youtube.com/watch?v=Qd9YGu3FWgc","lrc":10659696,"sync":-0.9},{"title":"憨人","artist":"五月天","url":"https://www.youtube.com/watch?v=1j_mpwKmlJg","lrc":31946522,"sync":-0.9},{"title":"時光機","artist":"五月天","url":"https://www.youtube.com/watch?v=hKPtVlSW2qA","lrc":14669241,"sync":-0.9},{"title":"笑忘歌","artist":"五月天","url":"https://www.youtube.com/watch?v=0BMVrv0YXNk","lrc":14669467,"sync":-0.9},{"title":"私奔到月球","artist":"五月天","url":"https://www.youtube.com/watch?v=6Llo2qsCdis","lrc":8381764,"sync":-0.9},{"title":"軋車","artist":"五月天","url":"https://www.youtube.com/watch?v=_YWlFub_BB4","lrc":14363461,"sync":-0.9},{"title":"看我72變","artist":"蔡依林","url":"https://www.youtube.com/watch?v=B94n5Lbj4aw","lrc":39251255,"sync":-0.9},{"title":"倒帶","artist":"蔡依林","url":"https://www.youtube.com/watch?v=cB7DIIG0ykk","lrc":9261667,"sync":-0.9},{"title":"舞孃","artist":"蔡依林","url":"https://www.youtube.com/watch?v=p6Eb5Pohl6w","lrc":38653039,"sync":-0.9},{"title":"布拉格廣場","artist":"蔡依林","url":"https://www.youtube.com/watch?v=RrWPq4bLsP0","lrc":42211423,"sync":-0.9},{"title":"愛情36計","artist":"蔡依林","url":"https://www.youtube.com/watch?v=9cEpgttgjx4","lrc":24849068,"sync":-0.9},{"title":"我知道你很難過","artist":"蔡依林","url":"https://www.youtube.com/watch?v=BW16drgpt_w","lrc":22096985,"sync":-0.9},{"title":"野蠻遊戲","artist":"蔡依林","url":"https://www.youtube.com/watch?v=kulD_V-tPXM","lrc":28656182,"sync":-0.9},{"title":"馬德里不思議","artist":"蔡依林","url":"https://www.youtube.com/watch?v=E7Tz8kWaGhA","lrc":22233855,"sync":-0.9},{"title":"特務J","artist":"蔡依林","url":"https://www.youtube.com/watch?v=gG6q90HXSkw","lrc":16549411,"sync":-0.9},{"title":"花蝴蝶","artist":"蔡依林","url":"https://www.youtube.com/watch?v=13QKEvtoE_0","lrc":29932503,"sync":-0.9},{"title":"假面的告白","artist":"蔡依林","url":"https://www.youtube.com/watch?v=meDCCXAKGVQ","lrc":30293458,"sync":-0.9},{"title":"騎士精神","artist":"蔡依林","url":"https://www.youtube.com/watch?v=1Xh9lX5JEyg","lrc":18683136,"sync":-0.9},{"title":"心中的日月","artist":"王力宏","url":"https://www.youtube.com/watch?v=j0db__Rv180","lrc":31182474,"sync":-0.9},{"title":"蓋世英雄","artist":"王力宏","url":"https://www.youtube.com/watch?v=7OycJrzHfmc","lrc":15291387,"sync":-0.9},{"title":"落葉歸根","artist":"王力宏","url":"https://www.youtube.com/watch?v=aT1MS2plyzY","lrc":38152266,"sync":-0.9},{"title":"改變自己","artist":"王力宏","url":"https://www.youtube.com/watch?v=P2Iqh2_nJBE","lrc":17739110,"sync":-0.9},{"title":"大城小愛","artist":"王力宏","url":"https://www.youtube.com/watch?v=dbL4CiPMSnY","lrc":37940237,"sync":-0.9},{"title":"不可能錯過你","artist":"王力宏","url":"https://www.youtube.com/watch?v=LRkmYl0SIsI","lrc":25004609,"sync":-0.9},{"title":"依然愛你","artist":"王力宏","url":"https://www.youtube.com/watch?v=sU_ByeHJtw8","lrc":21751339,"sync":-0.9},{"title":"心跳","artist":"王力宏","url":"https://www.youtube.com/watch?v=w41gqTFYh08","lrc":29384780,"sync":-0.9},{"title":"愛的就是你","artist":"王力宏","url":"https://www.youtube.com/watch?v=fNnQqokjv_0","lrc":32792927,"sync":-0.9},{"title":"你不在","artist":"王力宏","url":"https://www.youtube.com/watch?v=_OP1roi1_Fs","lrc":9261510,"sync":-0.9},{"title":"公轉自轉","artist":"王力宏","url":"https://www.youtube.com/watch?v=fCvVQPXD0YE","lrc":20818199,"sync":-0.9},{"title":"你是我心內的一首歌","artist":"王力宏","url":"https://www.youtube.com/watch?v=AYOacfFq2fU","lrc":39285313,"sync":-0.9},{"title":"你不知道的事","artist":"王力宏","url":"https://www.youtube.com/watch?v=mGE3V3XMXkM","lrc":9108346,"sync":-0.9},{"title":"綠光","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=pztQtHvZkRc","lrc":32664639,"sync":-0.9},{"title":"天黑黑","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=zi8z6RPYGV0","lrc":24768527,"sync":-0.9},{"title":"開始懂了","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=h5eRbbOnPRc","lrc":23975325,"sync":-0.9},{"title":"第一天","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=y3lP_gPjlUo","lrc":32940976,"sync":-0.9},{"title":"眼淚成詩","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=CXoQ6QU1fZ4","lrc":37654699,"sync":-0.9},{"title":"我不難過","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=GDsyUtdS1YM","lrc":30591078,"sync":-0.9},{"title":"害怕","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=Y_Efx-gRhKU","lrc":30810009,"sync":-0.9},{"title":"我要的幸福","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=pOTYUXw97hc","lrc":32769146,"sync":-0.9},{"title":"雨天","artist":"孫燕姿","url":"https://www.youtube.com/watch?v=tlF9j9UxGkw","lrc":29523278,"sync":-0.9},{"title":"寧夏","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=ruy-QxDSKLg","lrc":25628326,"sync":-0.9},{"title":"分手快樂","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=lBNYpPmjH8M","lrc":26262133,"sync":-0.9},{"title":"暖暖","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=0ffLURMclcM","lrc":26001629,"sync":-0.9},{"title":"可惜不是你","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=KHioNCgjVBM","lrc":6523285,"sync":-0.9},{"title":"會呼吸的痛","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=vZ1fCcPUuPM","lrc":6904650,"sync":-0.9},{"title":"崇拜","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=TUXD13PSebw","lrc":9262854,"sync":-0.9},{"title":"情歌","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=7FiQV1-z06Q","lrc":38356511,"sync":-0.9},{"title":"愛你不是兩三天","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=H-49OWOJpgw","lrc":36643890,"sync":-0.9},{"title":"絲路","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=LwaZVMERWdQ","lrc":16769992,"sync":-0.9},{"title":"小手拉大手","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=kGNfhzDdS-4","lrc":31478501,"sync":-0.9},{"title":"問","artist":"梁靜茹","url":"https://www.youtube.com/watch?v=wrQN6kXevsM","lrc":24931765,"sync":-0.9},{"title":"戀人未滿","artist":"S.H.E","url":"https://www.youtube.com/watch?v=jL6D7rqk4SQ","lrc":33880281,"sync":-0.9},{"title":"不想長大","artist":"S.H.E","url":"https://www.youtube.com/watch?v=QkTmi0t7uj0","lrc":9261295,"sync":-0.9},{"title":"中國話","artist":"S.H.E","url":"https://www.youtube.com/watch?v=GREoZTlH_nw","lrc":15042727,"sync":-0.9},{"title":"美麗新世界","artist":"S.H.E","url":"https://www.youtube.com/watch?v=QDiSck_imgw","lrc":26109698,"sync":-0.9},{"title":"波斯貓","artist":"S.H.E","url":"https://www.youtube.com/watch?v=wpq30k3cYFY","lrc":31173766,"sync":-0.9},{"title":"半糖主義","artist":"S.H.E","url":"https://www.youtube.com/watch?v=HIJL_vz_NfM","lrc":9261945,"sync":-0.9},{"title":"熱帶雨林","artist":"S.H.E","url":"https://www.youtube.com/watch?v=M5Y9dandexU","lrc":40639107,"sync":-0.9},{"title":"星光","artist":"S.H.E","url":"https://www.youtube.com/watch?v=ETYg0wqbR_o","lrc":22907126,"sync":-0.9},{"title":"一眼萬年","artist":"S.H.E","url":"https://www.youtube.com/watch?v=IhUGIZjOwWs","lrc":30972748,"sync":-0.9},{"title":"觸電","artist":"S.H.E","url":"https://www.youtube.com/watch?v=a5Fsia3hKyo","lrc":34813257,"sync":-0.9},{"title":"安靜了","artist":"S.H.E","url":"https://www.youtube.com/watch?v=g6yeU66e_DI","lrc":9222590,"sync":-0.9},{"title":"候鳥","artist":"S.H.E","url":"https://www.youtube.com/watch?v=ZWcxk0c1Du0","lrc":30976593,"sync":-0.9},{"title":"痛快","artist":"S.H.E","url":"https://www.youtube.com/watch?v=Pp1fOBRuZdM","lrc":10764795,"sync":-0.9},{"title":"遠方","artist":"S.H.E","url":"https://www.youtube.com/watch?v=WGzl2wBfb9U","lrc":28978331,"sync":-0.9},{"title":"一千年以後","artist":"林俊傑","url":"https://www.youtube.com/watch?v=_vY860j-bqM","lrc":7088374,"sync":-0.9},{"title":"曹操","artist":"林俊傑","url":"https://www.youtube.com/watch?v=k-tsYyp5psM","lrc":14738982,"sync":-0.9},{"title":"她說","artist":"林俊傑","url":"https://www.youtube.com/watch?v=BocMPQv9brE","lrc":22022923,"sync":-0.9},{"title":"小酒窩","artist":"林俊傑","url":"https://www.youtube.com/watch?v=h-woMj_Vt0A","lrc":29604545,"sync":-0.9},{"title":"背對背擁抱","artist":"林俊傑","url":"https://www.youtube.com/watch?v=7xgucJEqNDo","lrc":35125240,"sync":-0.9},{"title":"不潮不用花錢","artist":"林俊傑","url":"https://www.youtube.com/watch?v=jtBYtrPqRb0","lrc":34373862,"sync":-0.9},{"title":"醉赤壁","artist":"林俊傑","url":"https://www.youtube.com/watch?v=0v1lOGbLZOs","lrc":5272669,"sync":-0.9},{"title":"被風吹過的夏天","artist":"林俊傑","url":"https://www.youtube.com/watch?v=JbFrE_UbVyI","lrc":17666168,"sync":-0.9},{"title":"西界","artist":"林俊傑","url":"https://www.youtube.com/watch?v=q5HHakJnSic","lrc":21178450,"sync":-0.9},{"title":"豆漿油條","artist":"林俊傑","url":"https://www.youtube.com/watch?v=OvEEFXpIyy0","lrc":21674296,"sync":-0.9},{"title":"殺手","artist":"林俊傑","url":"https://www.youtube.com/watch?v=r-zSndYIurM","lrc":21514576,"sync":-0.9},{"title":"美人魚","artist":"林俊傑","url":"https://www.youtube.com/watch?v=6l9NbH4yZS4","lrc":21656417,"sync":-0.9},{"title":"編號89757","artist":"林俊傑","url":"https://www.youtube.com/watch?v=cOBViNh3K-o","lrc":36597035,"sync":-0.9},{"title":"歐若拉","artist":"張韶涵","url":"https://www.youtube.com/watch?v=dmwJaG-R1iM","lrc":16157205,"sync":-0.9},{"title":"寓言","artist":"張韶涵","url":"https://www.youtube.com/watch?v=-4eJy_cpvoo","lrc":34813164,"sync":-0.9},{"title":"遺失的美好","artist":"張韶涵","url":"https://www.youtube.com/watch?v=Jho1RSx32ns","lrc":7538362,"sync":-0.9},{"title":"親愛的那不是愛情","artist":"張韶涵","url":"https://www.youtube.com/watch?v=HwF1i_6Iwp8","lrc":16188954,"sync":-0.9},{"title":"香水百合","artist":"張韶涵","url":"https://www.youtube.com/watch?v=Ge-13EPtMc0","lrc":9075105,"sync":-0.9},{"title":"看得最遠的地方","artist":"張韶涵","url":"https://www.youtube.com/watch?v=RdRsVog0y2w","lrc":29755522,"sync":-0.9},{"title":"不想懂得","artist":"張韶涵","url":"https://www.youtube.com/watch?v=dsDLiqaba40","lrc":9261289,"sync":-0.9},{"title":"夢裡花","artist":"張韶涵","url":"https://www.youtube.com/watch?v=-23exTpXrwg","lrc":6900567,"sync":-0.9},{"title":"第一次","artist":"光良","url":"https://www.youtube.com/watch?v=B3GXU8Z7Dx8","lrc":24118218,"sync":-0.9},{"title":"都是你","artist":"光良","url":"https://www.youtube.com/watch?v=9MBf10Byfv4","lrc":33275973,"sync":-0.9},{"title":"一個像夏天一個像秋天","artist":"范瑋琪","url":"https://www.youtube.com/watch?v=2-sqX7JiIjA","lrc":41023217,"sync":-0.9},{"title":"是非題","artist":"范瑋琪","url":"https://www.youtube.com/watch?v=EyBmHSSlpyE","lrc":26582650,"sync":-0.9},{"title":"啟程","artist":"范瑋琪","url":"https://www.youtube.com/watch?v=0frEqSA8uiI","lrc":34223996,"sync":-0.9},{"title":"雨愛","artist":"楊丞琳","url":"https://www.youtube.com/watch?v=oec9R5ypf-o","lrc":33453676,"sync":-0.9},{"title":"帶我走","artist":"楊丞琳","url":"https://www.youtube.com/watch?v=S_u6w36_ejo","lrc":16311017,"sync":-0.9},{"title":"匿名的好友","artist":"楊丞琳","url":"https://www.youtube.com/watch?v=VKR1uxLcQ14","lrc":42784506,"sync":-0.9},{"title":"仰望","artist":"楊丞琳","url":"https://www.youtube.com/watch?v=DOxelTKlTcc","lrc":34624530,"sync":-0.9},{"title":"無與倫比的美麗","artist":"蘇打綠","url":"https://www.youtube.com/watch?v=VAoRIBDLnxU","lrc":42130582,"sync":-0.9},{"title":"頻率","artist":"蘇打綠","url":"https://www.youtube.com/watch?v=DuAaBap55aI","lrc":18576580,"sync":-0.9},{"title":"你被寫在我的歌裡","artist":"蘇打綠","url":"https://www.youtube.com/watch?v=UBRmadULoP0","lrc":29239597,"sync":-0.9},{"title":"遲到千年","artist":"蘇打綠","url":"https://www.youtube.com/watch?v=HKQIr04YbLg","lrc":36690588,"sync":-0.9},{"title":"離歌","artist":"信樂團","url":"https://www.youtube.com/watch?v=u4kwPKZREKs","lrc":11716326,"sync":-0.9},{"title":"天高地厚","artist":"信樂團","url":"https://www.youtube.com/watch?v=4Zsd3uF4Aag","lrc":9262398,"sync":-0.9},{"title":"假如","artist":"信樂團","url":"https://www.youtube.com/watch?v=AkZC0QPiLe0","lrc":35905708,"sync":-0.9},{"title":"很愛很愛你","artist":"劉若英","url":"https://www.youtube.com/watch?v=3znMCsScCxo","lrc":37646901,"sync":-0.9},{"title":"為愛癡狂","artist":"劉若英","url":"https://www.youtube.com/watch?v=L51jrbSYgW4","lrc":33218220,"sync":-0.9},{"title":"一輩子的孤單","artist":"劉若英","url":"https://www.youtube.com/watch?v=4sGqVohBzkE","lrc":13740157,"sync":-0.9},{"title":"原來你也在這裡","artist":"劉若英","url":"https://www.youtube.com/watch?v=3knNXwT08zc","lrc":23262189,"sync":-0.9},{"title":"我們沒有在一起","artist":"劉若英","url":"https://www.youtube.com/watch?v=iZADFPjifHA","lrc":9592658,"sync":-0.9},{"title":"當愛在靠近","artist":"劉若英","url":"https://www.youtube.com/watch?v=rqBYfbahj7c","lrc":32238071,"sync":-0.9},{"title":"第一次愛的人","artist":"王心凌","url":"https://www.youtube.com/watch?v=6j5fLo2c9IY","lrc":33787198,"sync":-0.9},{"title":"睫毛彎彎","artist":"王心凌","url":"https://www.youtube.com/watch?v=FzKO6WZN5b4","lrc":29754868,"sync":-0.9},{"title":"彩虹的微笑","artist":"王心凌","url":"https://www.youtube.com/watch?v=8WXLCoBQoSQ","lrc":30501277,"sync":-0.9},{"title":"當你","artist":"王心凌","url":"https://www.youtube.com/watch?v=Y5MLIZ78qQ8","lrc":7385270,"sync":-0.9},{"title":"那年夏天寧靜的海","artist":"王心凌","url":"https://www.youtube.com/watch?v=PNeS1XDTbjM","lrc":29327268,"sync":-0.9},{"title":"不哭","artist":"王心凌","url":"https://www.youtube.com/watch?v=OC1QZH5Oi5A","lrc":33411387,"sync":-0.9},{"title":"花的嫁紗","artist":"王心凌","url":"https://www.youtube.com/watch?v=M_PepV5PzPk","lrc":42711880,"sync":-0.9},{"title":"翹翹板","artist":"王心凌","url":"https://www.youtube.com/watch?v=T97QET-m2gc","lrc":15408171,"sync":-0.9},{"title":"好久不見","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=UsFQ9kbpQhw","lrc":15246490,"sync":-0.9},{"title":"紅玫瑰","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=dWEiq_A0DjI","lrc":21668151,"sync":-0.9},{"title":"你的背包","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=s3AmqV6VlE0","lrc":17337594,"sync":-0.9},{"title":"不要說話","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=mAMXp_UoxCI","lrc":35221764,"sync":-0.9},{"title":"淘汰","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=N0lMO59C79A","lrc":29615997,"sync":-0.9},{"title":"兄妹","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=1N4Yc9W2gRM","lrc":6780407,"sync":-0.9},{"title":"聖誕結","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=AlOPEe2Q-q4","lrc":33257244,"sync":-0.9},{"title":"富士山下","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=8MLaEChngb0","lrc":15397066,"sync":-0.9},{"title":"浮誇","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=Hrayki5Lp5U","lrc":25159830,"sync":-0.9},{"title":"K歌之王","artist":"陳奕迅","url":"https://www.youtube.com/watch?v=7MEuDXdjbIE","lrc":30631536,"sync":-0.9},{"title":"黑色柳丁","artist":"陶喆","url":"https://www.youtube.com/watch?v=VC4KT__tx5g","lrc":18076463,"sync":-0.9},{"title":"愛我還是他","artist":"陶喆","url":"https://www.youtube.com/watch?v=Pq5Fxa7tZjM","lrc":20421520,"sync":-0.9},{"title":"小鎮姑娘","artist":"陶喆","url":"https://www.youtube.com/watch?v=dD4JHeZNvF4","lrc":21411014,"sync":-0.9},{"title":"記得","artist":"張惠妹","url":"https://www.youtube.com/watch?v=qm3wIQWnXxg","lrc":30286831,"sync":-0.9},{"title":"掉了","artist":"張惠妹","url":"https://www.youtube.com/watch?v=1dyRJJzlwQ8","lrc":42805148,"sync":-0.9},{"title":"我最親愛的","artist":"張惠妹","url":"https://www.youtube.com/watch?v=Wxu5jiODxzM","lrc":42747205,"sync":-0.9},{"title":"如果你也聽說","artist":"張惠妹","url":"https://www.youtube.com/watch?v=UP1aAvgYxLA","lrc":22660338,"sync":-0.9},{"title":"開門見山","artist":"張惠妹","url":"https://www.youtube.com/watch?v=pw_GY5nJySI","lrc":42920337,"sync":-0.9},{"title":"盛夏的果實","artist":"莫文蔚","url":"https://www.youtube.com/watch?v=_aSKqCKCnLo","lrc":8158758,"sync":-0.9},{"title":"如果沒有你","artist":"莫文蔚","url":"https://www.youtube.com/watch?v=Bavm5rVW5_I","lrc":3938527,"sync":-0.9},{"title":"電台情歌","artist":"莫文蔚","url":"https://www.youtube.com/watch?v=YCJOsXAYlrY","lrc":26777644,"sync":-0.9},{"title":"忽然之間","artist":"莫文蔚","url":"https://www.youtube.com/watch?v=08S2Jsl_Pvw","lrc":30118482,"sync":-0.9},{"title":"戀愛達人","artist":"羅志祥","url":"https://www.youtube.com/watch?v=UtV8v-WwHdg","lrc":31354838,"sync":-0.9},{"title":"精舞門","artist":"羅志祥","url":"https://www.youtube.com/watch?v=O1GrEfCSwAE","lrc":31556574,"sync":-0.9},{"title":"敢不敢","artist":"羅志祥","url":"https://www.youtube.com/watch?v=lsqwDU8ikEc","lrc":21492527,"sync":-0.9},{"title":"撐腰","artist":"羅志祥","url":"https://www.youtube.com/watch?v=KUeRCoNEtV8","lrc":11267589,"sync":-0.9},{"title":"獨一無二","artist":"羅志祥","url":"https://www.youtube.com/watch?v=TbfdPOd2u5s","lrc":36345373,"sync":-0.9},{"title":"愛轉角","artist":"羅志祥","url":"https://www.youtube.com/watch?v=88VI6yc83G4","lrc":42444784,"sync":-0.9},{"title":"不得不愛","artist":"潘瑋柏","url":"https://www.youtube.com/watch?v=PJA5oTYzCRw","lrc":29953159,"sync":-0.9},{"title":"快樂崇拜","artist":"潘瑋柏","url":"https://www.youtube.com/watch?v=j8CzM8cQ7IQ","lrc":15833229,"sync":-0.9},{"title":"我的麥克風","artist":"潘瑋柏","url":"https://www.youtube.com/watch?v=JpptckJqGpo","lrc":25278355,"sync":-0.9},{"title":"反轉地球","artist":"潘瑋柏","url":"https://www.youtube.com/watch?v=A1V2HfVlZC4","lrc":41048602,"sync":-0.9},{"title":"轉機","artist":"潘瑋柏","url":"https://www.youtube.com/watch?v=7wEczVInRgE","lrc":41089057,"sync":-0.9},{"title":"只對你有感覺","artist":"飛輪海","url":"https://www.youtube.com/watch?v=ReWKmNSBwxg","lrc":6904256,"sync":-0.9},{"title":"越來越愛","artist":"飛輪海","url":"https://www.youtube.com/watch?v=JIuTky3sj4U","lrc":32525881,"sync":-0.9},{"title":"類似愛情","artist":"蕭亞軒","url":"https://www.youtube.com/watch?v=nlejjTDgHBg","lrc":35296983,"sync":-0.9},{"title":"一個人的精彩","artist":"蕭亞軒","url":"https://www.youtube.com/watch?v=SitLa5ltyHo","lrc":15012527,"sync":-0.9},{"title":"愛的主打歌","artist":"蕭亞軒","url":"https://www.youtube.com/watch?v=EHMm_ElRvMA","lrc":35955563,"sync":-0.9},{"title":"衝動","artist":"蕭亞軒","url":"https://www.youtube.com/watch?v=TkQPyfN_JfE","lrc":32299987,"sync":-0.9},{"title":"最熟悉的陌生人","artist":"蕭亞軒","url":"https://www.youtube.com/watch?v=C5mI0TqrJ-4","lrc":33259172,"sync":-0.9},{"title":"說謊","artist":"林宥嘉","url":"https://www.youtube.com/watch?v=8nI9mjp6vuk","lrc":23278252,"sync":-0.9},{"title":"你是我的眼","artist":"林宥嘉","url":"https://www.youtube.com/watch?v=wY0kppvVXb0","lrc":42864648,"sync":-0.9},{"title":"王妃","artist":"蕭敬騰","url":"https://www.youtube.com/watch?v=qnDlH_S4Fak","lrc":24636336,"sync":-0.9},{"title":"阿飛的小蝴蝶","artist":"蕭敬騰","url":"https://www.youtube.com/watch?v=hlx4rwRTfq0","lrc":35637443,"sync":-0.9},{"title":"原諒我","artist":"蕭敬騰","url":"https://www.youtube.com/watch?v=YQCEyqL-iic","lrc":32794166,"sync":-0.9},{"title":"洋蔥","artist":"楊宗緯","url":"https://www.youtube.com/watch?v=78NED_I0lU0","lrc":38396839,"sync":-0.9},{"title":"癡心絕對","artist":"李聖傑","url":"https://www.youtube.com/watch?v=DdMRXHzdd-E","lrc":21241790,"sync":-0.9},{"title":"手放開","artist":"李聖傑","url":"https://www.youtube.com/watch?v=Klr38T7tFL4","lrc":36179153,"sync":-0.9},{"title":"你那麼愛她","artist":"李聖傑","url":"https://www.youtube.com/watch?v=7VpX1f4KM2I","lrc":16286035,"sync":-0.9},{"title":"最近","artist":"李聖傑","url":"https://www.youtube.com/watch?v=azOIvILpIW8","lrc":30094740,"sync":-0.9},{"title":"愛愛愛","artist":"方大同","url":"https://www.youtube.com/watch?v=GOezhqyrpBI","lrc":40405443,"sync":-0.9},{"title":"特別的人","artist":"方大同","url":"https://www.youtube.com/watch?v=JCk1ga9CV2I","lrc":13708999,"sync":-0.9},{"title":"春風吹","artist":"方大同","url":"https://www.youtube.com/watch?v=oHVhTUrki0o","lrc":14907372,"sync":-0.9},{"title":"Love Song","artist":"方大同","url":"https://www.youtube.com/watch?v=ErlwtGSVDms","lrc":14142,"sync":-0.9},{"title":"笑忘書","artist":"王菲","url":"https://www.youtube.com/watch?v=bx3m1BdZTTI","lrc":10239381,"sync":-0.9},{"title":"紅豆","artist":"王菲","url":"https://www.youtube.com/watch?v=5wmfXve11rM","lrc":31460804,"sync":-0.9},{"title":"旋木","artist":"王菲","url":"https://www.youtube.com/watch?v=1Z4fpTnLZDA","lrc":22942738,"sync":-0.9},{"title":"給自己的情書","artist":"王菲","url":"https://www.youtube.com/watch?v=-q6ED7NOpu4","lrc":4061556,"sync":-0.9},{"title":"征服","artist":"那英","url":"https://www.youtube.com/watch?v=qq5flQGcpBg","lrc":32741086,"sync":-0.9},{"title":"夢醒了","artist":"那英","url":"https://www.youtube.com/watch?v=5bffPOqNPSQ","lrc":20518107,"sync":-0.9},{"title":"白天不懂夜的黑","artist":"那英","url":"https://www.youtube.com/watch?v=2eoA4tlpF04","lrc":15861894,"sync":-0.9},{"title":"2002年的第一場雪","artist":"刀郎","url":"https://www.youtube.com/watch?v=9Ki6yjkt3GI","lrc":7530879,"sync":-0.9},{"title":"西海情歌","artist":"刀郎","url":"https://www.youtube.com/watch?v=MC9WIS_Spr4","lrc":29736144,"sync":-0.9},{"title":"紅顏","artist":"胡彥斌","url":"https://www.youtube.com/watch?v=95HphtzzXbw","lrc":17429690,"sync":-0.9},{"title":"月光","artist":"胡彥斌","url":"https://www.youtube.com/watch?v=GuqFouEQWjw","lrc":17801352,"sync":-0.9},{"title":"斷橋殘雪","artist":"許嵩","url":"https://www.youtube.com/watch?v=pDG63zeIUlU","lrc":16551887,"sync":-0.9},{"title":"有何不可","artist":"許嵩","url":"https://www.youtube.com/watch?v=Izli8f66koo","lrc":20041135,"sync":-0.9},{"title":"清明雨上","artist":"許嵩","url":"https://www.youtube.com/watch?v=pOkpVo69DvU","lrc":8073360,"sync":-0.9},{"title":"灰色頭像","artist":"許嵩","url":"https://www.youtube.com/watch?v=S5GjdBNgYg8","lrc":9877459,"sync":-0.9},{"title":"玫瑰花的葬禮","artist":"許嵩","url":"https://www.youtube.com/watch?v=Y5ETFm4o3v8","lrc":6820684,"sync":-0.9},{"title":"認錯","artist":"許嵩","url":"https://www.youtube.com/watch?v=0mc6pNaqJ7Q","lrc":17454004,"sync":-0.9},{"title":"半城煙沙","artist":"許嵩","url":"https://www.youtube.com/watch?v=Hwn1kJ7_cO4","lrc":30822837,"sync":-0.9},{"title":"素顏","artist":"許嵩","url":"https://www.youtube.com/watch?v=GUlunLAoPGo","lrc":41948262,"sync":-0.9},{"title":"身騎白馬","artist":"徐佳瑩","url":"https://www.youtube.com/watch?v=lR17BV2_7PQ","lrc":14963867,"sync":-0.9},{"title":"失落沙洲","artist":"徐佳瑩","url":"https://www.youtube.com/watch?v=S5qGpBp4BXM","lrc":19648225,"sync":-0.9},{"title":"我愛他","artist":"丁噹","url":"https://www.youtube.com/watch?v=QKb30DgwZ7Y","lrc":42722139,"sync":-0.9},{"title":"猜不透","artist":"丁噹","url":"https://www.youtube.com/watch?v=n7A0KaEMmqc","lrc":35605500,"sync":-0.9},{"title":"好難得","artist":"丁噹","url":"https://www.youtube.com/watch?v=fQ6HSQKznV0","lrc":9568467,"sync":-0.9},{"title":"你要的愛","artist":"戴佩妮","url":"https://www.youtube.com/watch?v=-nqyCmoAkO4","lrc":14736833,"sync":-0.9},{"title":"怎樣","artist":"戴佩妮","url":"https://www.youtube.com/watch?v=VPQb18ktEk4","lrc":6781194,"sync":-0.9},{"title":"街角的祝福","artist":"戴佩妮","url":"https://www.youtube.com/watch?v=L-YMr0cTH6s","lrc":36345451,"sync":-0.9},{"title":"一個人的行李","artist":"戴佩妮","url":"https://www.youtube.com/watch?v=QeqFjIvTXpU","lrc":9261109,"sync":-0.9},{"title":"放生","artist":"范逸臣","url":"https://www.youtube.com/watch?v=0ivNMQauscc","lrc":25086023,"sync":-0.9},{"title":"無樂不作","artist":"范逸臣","url":"https://www.youtube.com/watch?v=4bXUUg_g9Gs","lrc":36332047,"sync":-0.9},{"title":"不說出的溫柔","artist":"范逸臣","url":"https://www.youtube.com/watch?v=EBA0EfkArqo","lrc":31528281,"sync":-0.9},{"title":"第一滴淚","artist":"動力火車","url":"https://www.youtube.com/watch?v=3zVmy2PreJs","lrc":34648789,"sync":-0.9},{"title":"那就這樣吧","artist":"動力火車","url":"https://www.youtube.com/watch?v=4M6RhrMV6os","lrc":15917100,"sync":-0.9},{"title":"背叛情歌","artist":"動力火車","url":"https://www.youtube.com/watch?v=nxC_ojL4NhQ","lrc":32707725,"sync":-0.9},{"title":"忠孝東路走九遍","artist":"動力火車","url":"https://www.youtube.com/watch?v=hYRD31ME1KU","lrc":19748807,"sync":-0.9},{"title":"下沙","artist":"游鴻明","url":"https://www.youtube.com/watch?v=QIxXBwa5AOM","lrc":31470218,"sync":-0.9},{"title":"地下鐵","artist":"游鴻明","url":"https://www.youtube.com/watch?v=guYA7KOrwbE","lrc":37870069,"sync":-0.9},{"title":"從開始到現在","artist":"張信哲","url":"https://www.youtube.com/watch?v=nZMgwsI-VIk","lrc":22785917,"sync":-0.9},{"title":"突然的自我","artist":"伍佰","url":"https://www.youtube.com/watch?v=l9CpPehHb80","lrc":27776623,"sync":-0.9},{"title":"挪威的森林","artist":"伍佰","url":"https://www.youtube.com/watch?v=EJD-ebGBetk","lrc":5822834,"sync":-0.9},{"title":"浪人情歌","artist":"伍佰","url":"https://www.youtube.com/watch?v=OPkqtboFFYI","lrc":29412410,"sync":-0.9},{"title":"你是我的花朵","artist":"伍佰","url":"https://www.youtube.com/watch?v=FXg4LXsg14s","lrc":22616471,"sync":-0.9},{"title":"情非得已","artist":"庾澄慶","url":"https://www.youtube.com/watch?v=0rpbhqZI0hc","lrc":3735869,"sync":-0.9},{"title":"春泥","artist":"庾澄慶","url":"https://www.youtube.com/watch?v=xAh377i2Rmg","lrc":27980381,"sync":-0.9},{"title":"讓我一次愛個夠","artist":"庾澄慶","url":"https://www.youtube.com/watch?v=XSq8nZy5caQ","lrc":16130965,"sync":-0.9},{"title":"你怎麼捨得我難過","artist":"黃品源","url":"https://www.youtube.com/watch?v=oMDj9L44LZM","lrc":29565379,"sync":-0.9},{"title":"小薇","artist":"黃品源","url":"https://www.youtube.com/watch?v=Yxy3Rjbhmlw","lrc":31791230,"sync":-0.9},{"title":"沒那麼簡單","artist":"黃小琥","url":"https://www.youtube.com/watch?v=rmPHuvQoh0g","lrc":6126383,"sync":-0.9},{"title":"不只是朋友","artist":"黃小琥","url":"https://www.youtube.com/watch?v=CLAsdDuoUMw","lrc":8769994,"sync":-0.9},{"title":"用心良苦","artist":"張宇","url":"https://www.youtube.com/watch?v=O211TLekHUc","lrc":31373008,"sync":-0.9},{"title":"曲終人散","artist":"張宇","url":"https://www.youtube.com/watch?v=OfpWrDHPAcA","lrc":35488300,"sync":-0.9},{"title":"給你們","artist":"張宇","url":"https://www.youtube.com/watch?v=0OSXMi9_WBQ","lrc":24754648,"sync":-0.9},{"title":"一言難盡","artist":"張宇","url":"https://www.youtube.com/watch?v=xnnd0230Bio","lrc":7896743,"sync":-0.9},{"title":"雨一直下","artist":"張宇","url":"https://www.youtube.com/watch?v=3bBB-LbQ4bQ","lrc":7340427,"sync":-0.9},{"title":"門沒鎖","artist":"品冠","url":"https://www.youtube.com/watch?v=ZlHEhBi-E-Q","lrc":30954796,"sync":-0.9},{"title":"背叛","artist":"曹格","url":"https://www.youtube.com/watch?v=9Vo_6s6__OI","lrc":5708413,"sync":-0.9},{"title":"寂寞先生","artist":"曹格","url":"https://www.youtube.com/watch?v=i9wCLN35D7k","lrc":17398085,"sync":-0.9},{"title":"世界唯一的你","artist":"曹格","url":"https://www.youtube.com/watch?v=TlXkY0G9Hrs","lrc":30210171,"sync":-0.9},{"title":"我們是朋友","artist":"曹格","url":"https://www.youtube.com/watch?v=X5rx7xgLHOg","lrc":30609580,"sync":-0.9},{"title":"牡丹江","artist":"南拳媽媽","url":"https://www.youtube.com/watch?v=mq_dmyUTIuY","lrc":32799141,"sync":-0.9},{"title":"香草吧噗","artist":"南拳媽媽","url":"https://www.youtube.com/watch?v=v_fhzphGazU","lrc":34111042,"sync":-0.9},{"title":"三國戀","artist":"Tank","url":"https://www.youtube.com/watch?v=Lp-qOvcf5L4","lrc":19076964,"sync":-0.9},{"title":"如果我變成回憶","artist":"Tank","url":"https://www.youtube.com/watch?v=FGsnxTkWZCU","lrc":36859566,"sync":-0.9},{"title":"專屬天使","artist":"Tank","url":"https://www.youtube.com/watch?v=5jyguyCw-yo","lrc":8290082,"sync":-0.9},{"title":"大舌頭","artist":"吳克群","url":"https://www.youtube.com/watch?v=fJ8bRK_JLF4","lrc":17310799,"sync":-0.9},{"title":"為你寫詩","artist":"吳克群","url":"https://www.youtube.com/watch?v=J0CI0FpvXQE","lrc":32861176,"sync":-0.9},{"title":"下一個天亮","artist":"郭靜","url":"https://www.youtube.com/watch?v=7dp-Zi7cZVc","lrc":28765682,"sync":-0.9},{"title":"心牆","artist":"郭靜","url":"https://www.youtube.com/watch?v=VhCRokYVF1I","lrc":34813205,"sync":-0.9},{"title":"每一天都不同","artist":"郭靜","url":"https://www.youtube.com/watch?v=0ZJ5ueYy-j4","lrc":12249216,"sync":-0.9},{"title":"紅色高跟鞋","artist":"蔡健雅","url":"https://www.youtube.com/watch?v=ATblV50Odx8","lrc":18339,"sync":-0.9},{"title":"達爾文","artist":"蔡健雅","url":"https://www.youtube.com/watch?v=Z97zUBtHZGY","lrc":13656214,"sync":-0.9},{"title":"越來越不懂","artist":"蔡健雅","url":"https://www.youtube.com/watch?v=FrUl-5ZtHg0","lrc":24369275,"sync":-0.9},{"title":"陌生人","artist":"蔡健雅","url":"https://www.youtube.com/watch?v=RZjsf2cfQA0","lrc":31467716,"sync":-0.9},{"title":"無底洞","artist":"蔡健雅","url":"https://www.youtube.com/watch?v=uAbK2Hq248I","lrc":23144243,"sync":-0.9},{"title":"葉子","artist":"阿桑","url":"https://www.youtube.com/watch?v=BvYfoz8zR2s","lrc":41335988,"sync":-0.9},{"title":"寂寞在唱歌","artist":"阿桑","url":"https://www.youtube.com/watch?v=XFxhSnSUFIA","lrc":17137247,"sync":-0.9},{"title":"一直很安靜","artist":"阿桑","url":"https://www.youtube.com/watch?v=OC6k-fm09CQ","lrc":17290051,"sync":-0.9},{"title":"受了點傷","artist":"阿桑","url":"https://www.youtube.com/watch?v=j8EEjLPfAoo","lrc":39008154,"sync":-0.9},{"title":"親愛的你怎麼不在我身邊","artist":"江美琪","url":"https://www.youtube.com/watch?v=H6E6XaVSYgY","lrc":20560256,"sync":-0.9},{"title":"膽小鬼","artist":"梁詠琪","url":"https://www.youtube.com/watch?v=8uwmtv9U5GM","lrc":3645477,"sync":-0.9},{"title":"因為愛所以愛","artist":"謝霆鋒","url":"https://www.youtube.com/watch?v=dU27W43li54","lrc":31951191,"sync":-0.9},{"title":"無所謂","artist":"楊坤","url":"https://www.youtube.com/watch?v=NQfCqoGpzvQ","lrc":38088651,"sync":-0.9},{"title":"空城","artist":"楊坤","url":"https://www.youtube.com/watch?v=_3nmCwDAFe0","lrc":20855333,"sync":-0.9},{"title":"思念是一種病","artist":"張震嶽","url":"https://www.youtube.com/watch?v=9ei1PUmDz98","lrc":10505531,"sync":-0.9},{"title":"再見","artist":"張震嶽","url":"https://www.youtube.com/watch?v=iKbGgZpFF4E","lrc":24766396,"sync":-0.9},{"title":"愛的初體驗","artist":"張震嶽","url":"https://www.youtube.com/watch?v=2zF6r_2YsHU","lrc":30071969,"sync":-0.9},{"title":"自由","artist":"張震嶽","url":"https://www.youtube.com/watch?v=_dsyAjwf620","lrc":29760813,"sync":-0.9},{"title":"天涯","artist":"任賢齊","url":"https://www.youtube.com/watch?v=FDeRzYjRGvY","lrc":25413010,"sync":-0.9},{"title":"心太軟","artist":"任賢齊","url":"https://www.youtube.com/watch?v=ZSWeurc1yMw","lrc":24974588,"sync":-0.9},{"title":"我是一隻魚","artist":"任賢齊","url":"https://www.youtube.com/watch?v=hQMRGsteyRc","lrc":4368836,"sync":-0.9},{"title":"傷心太平洋","artist":"任賢齊","url":"https://www.youtube.com/watch?v=nsHfeiGrFqo","lrc":7902013,"sync":-0.9},{"title":"當你孤單你會想起誰","artist":"張棟樑","url":"https://www.youtube.com/watch?v=FIQstRobWBg","lrc":30269076,"sync":-0.9},{"title":"北極星的眼淚","artist":"張棟樑","url":"https://www.youtube.com/watch?v=H-71wu6gjJU","lrc":3938466,"sync":-0.9},{"title":"100種生活","artist":"盧廣仲","url":"https://www.youtube.com/watch?v=nPcByqGfxQo","lrc":36439247,"sync":-0.9},{"title":"我愛你","artist":"盧廣仲","url":"https://www.youtube.com/watch?v=_640fpZxSco","lrc":10128735,"sync":-0.9},{"title":"寶貝","artist":"張懸","url":"https://www.youtube.com/watch?v=1TSnSEN5Gzk","lrc":17182,"sync":-0.9},{"title":"喜歡","artist":"張懸","url":"https://www.youtube.com/watch?v=BnhUZUeS9hY","lrc":9262118,"sync":-0.9},{"title":"艷火","artist":"張懸","url":"https://www.youtube.com/watch?v=zIqhkf3Vnfc","lrc":18428,"sync":-0.9},{"title":"旅行的意義","artist":"陳綺貞","url":"https://www.youtube.com/watch?v=gRV0Skd12OY","lrc":4930401,"sync":-0.9},{"title":"還是會寂寞","artist":"陳綺貞","url":"https://www.youtube.com/watch?v=GI3YWo8wNns","lrc":36204523,"sync":-0.9},{"title":"算你狠","artist":"陳小春","url":"https://www.youtube.com/watch?v=jyPEt9LdfiM","lrc":36219812,"sync":-0.9},{"title":"獨家記憶","artist":"陳小春","url":"https://www.youtube.com/watch?v=K4i7UfFSr8k","lrc":7412046,"sync":-0.9},{"title":"我們的愛","artist":"F.I.R.","url":"https://www.youtube.com/watch?v=88D2-J_pk7A","lrc":34459886,"sync":-0.9},{"title":"你的微笑","artist":"F.I.R.","url":"https://www.youtube.com/watch?v=Su_H4i4UyUc","lrc":30730924,"sync":-0.9},{"title":"月牙灣","artist":"F.I.R.","url":"https://www.youtube.com/watch?v=sZXE20ScmPY","lrc":37683115,"sync":-0.9},{"title":"千年之戀","artist":"F.I.R.","url":"https://www.youtube.com/watch?v=V7kLjc1c9eo","lrc":13318568,"sync":-0.9},{"title":"星火","artist":"F.I.R.","url":"https://www.youtube.com/watch?v=3mEeKAdXAo4","lrc":36106351,"sync":-0.9},{"title":"天下","artist":"張杰","url":"https://www.youtube.com/watch?v=Q1PW_smg8tU","lrc":9548093,"sync":-0.9},{"title":"他不懂","artist":"張杰","url":"https://www.youtube.com/watch?v=5M_gj4zrVPs","lrc":5108214,"sync":-0.9},{"title":"我們都一樣","artist":"張杰","url":"https://www.youtube.com/watch?v=anPI7Wq0Q_c","lrc":42112455,"sync":-0.9},{"title":"青花","artist":"周傳雄","url":"https://www.youtube.com/watch?v=rgq5ui9905Q","lrc":12163002,"sync":-0.9},{"title":"約定","artist":"周蕙","url":"https://www.youtube.com/watch?v=Vd-mTkhiThI","lrc":18615552,"sync":-0.9},{"title":"好想好好愛你","artist":"周蕙","url":"https://www.youtube.com/watch?v=mUdEM2oXfuA","lrc":11724545,"sync":-0.9},{"title":"我相信","artist":"楊培安","url":"https://www.youtube.com/watch?v=wUou9vafe6E","lrc":28197472,"sync":-0.9},{"title":"至少還有你","artist":"林憶蓮","url":"https://www.youtube.com/watch?v=pQlAWZLOpgo","lrc":35895461,"sync":-0.9},{"title":"白樺林","artist":"朴樹","url":"https://www.youtube.com/watch?v=q3zXTOpCJ70","lrc":42899444,"sync":-0.9},{"title":"那些花兒","artist":"朴樹","url":"https://www.youtube.com/watch?v=PMdy8WVQ__Q","lrc":41820612,"sync":-0.9},{"title":"最美","artist":"羽泉","url":"https://www.youtube.com/watch?v=M38h7PLzmt4","lrc":29333539,"sync":-0.9},{"title":"奔跑","artist":"羽泉","url":"https://www.youtube.com/watch?v=QN-N8jrinOM","lrc":22615363,"sync":-0.9},{"title":"一生有你","artist":"水木年華","url":"https://www.youtube.com/watch?v=2qA6cOLLEmU","lrc":24167168,"sync":-0.9},{"title":"老男孩","artist":"筷子兄弟","url":"https://www.youtube.com/watch?v=vw9g4So5f8k","lrc":35517354,"sync":-0.9},{"title":"我難過","artist":"5566","url":"https://www.youtube.com/watch?v=2l4X4lGP_Zk","lrc":27121992,"sync":-0.9}];
+
+// Spotify playlist "2000s Chinese | 回到2000-2010s 中文金曲" (open.spotify.com/playlist/3KZRmnru0MqYxxDYMfNWk7)
+const PLAYLIST_SONGS = [{"title":"稻香","artist":"Jay Chou","uri":"spotify:track:6Uq8BnOxvXJsQiJ2XqfO5P","lrc":18369841},{"title":"恋人未满","artist":"S.H.E","uri":"spotify:track:1R4nUHJeX005LSpuRakYBD","lrc":13945105},{"title":"流星雨","artist":"F4","uri":"spotify:track:1hPNdCII2b8NOEIqwbbsdG","lrc":22805891},{"title":"倒帶","artist":"JOLIN","uri":"spotify:track:4XipvtwRgtUrGb2j2l0wNG","lrc":22117038},{"title":"一半","artist":"Jerry Yan","uri":"spotify:track:19cr53pJSrmudKg1Gbwfog","lrc":10756729},{"title":"遇見","artist":"Stefanie Sun","uri":"spotify:track:3xJK8ywApYVEYIDhymYMC6","lrc":7922063},{"title":"梁山伯與茱麗葉","artist":"卓文萱, Gary Chaw","uri":"spotify:track:6dMFbxf7TdjTy4KxnZJl7w","lrc":10904481},{"title":"Only Have Feelings For You","artist":"Fahrenheit","uri":"spotify:track:4MSLBloiWadnbyMJepxfsT","lrc":10495974},{"title":"無底洞","artist":"Tanya Chua","uri":"spotify:track:6vJ97QouNlvgs74MMhxdvw","lrc":6815563},{"title":"簡單愛","artist":"Jay Chou","uri":"spotify:track:5Jtg0qcTKMHq3HjPVGRFAi","lrc":24954165},{"title":"愛你","artist":"Cyndi Wang","uri":"spotify:track:6T7oK4eP3Tezw4Ogy7q6KO","lrc":18135228},{"title":"Personal Angel","artist":"TANK 呂建忠","uri":"spotify:track:5zblxS4ZHlhsTR2LuwTwYh","lrc":40227027},{"title":"曖昧","artist":"Rainie Yang","uri":"spotify:track:2aqbwnjV0esOdAtwFu3W0A","lrc":42896204},{"title":"小酒窩","artist":"JJ Lin, Charlene Choi","uri":"spotify:track:53WV5mAY2opmFC0r0LjRdM","lrc":30716784},{"title":"踮起腳尖愛","artist":"Pei-Yu Hung","uri":"spotify:track:18sAGLtcv4bRvwUfmfM5o9","lrc":31689758},{"title":"Love Was Here","artist":"S.H.E","uri":"spotify:track:4OwTlKsg0DkAOts4OLRBVj","lrc":12464024},{"title":"珊瑚海","artist":"Jay Chou, Lara Liang","uri":"spotify:track:4JY5s40ymnG18f6wxQtzPw","lrc":29479038},{"title":"情非得已","artist":"Harlem Yu","uri":"spotify:track:4KBegMBVyHsfC7fPOztTzV","lrc":19839276},{"title":"你要的愛","artist":"Penny Tai","uri":"spotify:track:2AwYywTNbeiWqQcLqt8UwP","lrc":11105239},{"title":"我們相愛吧","artist":"Sam Lee","uri":"spotify:track:3jMT91ylfoji5nw8xkgqgQ","lrc":14118359},{"title":"我可以","artist":"Evan Yo","uri":"spotify:track:6ufjxyxCJeYKw82FoaLjfd","lrc":20321122},{"title":"歐若拉","artist":"Angela Chang","uri":"spotify:track:7fIP72hHPvNFI8XPYsxwQ9","lrc":16157205},{"title":"普通朋友","artist":"David Tao","uri":"spotify:track:7CTitzr4eVIDCPUJi5Dr4B","lrc":23125136},{"title":"月牙灣","artist":"F.I.R.","uri":"spotify:track:1b5IRT3iraxjHOsKZx93sW","lrc":17512647},{"title":"手放開","artist":"Sam Lee","uri":"spotify:track:5Fk26WYo4rPF4zhKMsRUc2","lrc":25155464},{"title":"Stillness","artist":"A-Sun","uri":"spotify:track:0kyErLRQKL8DXVP3rSqA4e","lrc":10370511},{"title":"崇拜","artist":"Fish Leong","uri":"spotify:track:5ffIyIKABdFm6VIZbRVFFm","lrc":25655073},{"title":"下雨天","artist":"Nan Quan Mama","uri":"spotify:track:63Qpnrn403cKcE8Y1N0nx0","lrc":9314315},{"title":"愛我別走","artist":"Zhang Zhen Yue","uri":"spotify:track:2fc2vUA5H3mTAr9rQoBDKt","lrc":16769520},{"title":"愛丫愛丫","artist":"BY2","uri":"spotify:track:29fs9EUxzcq3gstkCIoWYf","lrc":15803591},{"title":"香草吧噗","artist":"Nan Quan Mama","uri":"spotify:track:6Ohh5SV1zneUskAqzF1dh9","lrc":22193423},{"title":"流沙","artist":"David Tao","uri":"spotify:track:5ZZwQy1wofQhj7LJDNLflT","lrc":17753784},{"title":"童話","artist":"Michael Wong","uri":"spotify:track:6NCylXeJcHOI908PjZDFcg","lrc":31482507},{"title":"人質","artist":"A-Mei Chang","uri":"spotify:track:6OAUhxFZzaRHHC8XiuIkvb","lrc":6659153},{"title":"失戀無罪","artist":"A-Lin","uri":"spotify:track:2s96YKKpfBUbQP3lJuhkfX","lrc":16501573},{"title":"說謊","artist":"Yoga Lin","uri":"spotify:track:5EXpL9orGpIsscSyBgPdSx","lrc":14781087},{"title":"櫻花草","artist":"Sweety","uri":"spotify:track:259r5VzjIJreVnON7OwxqT","lrc":38598427},{"title":"當你","artist":"Cyndi Wang","uri":"spotify:track:4xNDbq22jC2Vdf6QV2uArL","lrc":8992028},{"title":"戀愛達人","artist":"Show Luo","uri":"spotify:track:7yem27EktuPjs9JqYWCiZz","lrc":8825726},{"title":"惡作劇","artist":"Tangerine Wong","uri":"spotify:track:643hRiTY9vzD6P0cWO8UP3","lrc":22687254},{"title":"理想情人","artist":"Rainie Yang","uri":"spotify:track:36nY8znTqPiL2MTCLkK0sZ","lrc":35123338},{"title":"祝我生日快樂","artist":"Landy Wen","uri":"spotify:track:34HdnP6vGMrIuOK7bcIW88","lrc":9298373},{"title":"絕不能失去你","artist":"F4","uri":"spotify:track:7I9Qlw5pwffX968Il9QYjH","lrc":15293509},{"title":"Say U Love Me","artist":"Lara Liang, Jason","uri":"spotify:track:2Db62cp9NY393ouYkpSa5v","lrc":13254988},{"title":"日不落","artist":"JOLIN","uri":"spotify:track:2aY9L0d1OPp0eVf5Vco51i","lrc":17428539},{"title":"愛情瑪奇朵","artist":"Lollipop F","uri":"spotify:track:4C8jJ7cPQavUM7qe15WYoS","lrc":35942296},{"title":"唯一","artist":"Leehom Wang","uri":"spotify:track:7gCQvF3gyLp4gKYb7s0gvq","lrc":33559671},{"title":"缺氧","artist":"Rainie Yang","uri":"spotify:track:5xrb0n4F3MBFTc9LSIqfvU","lrc":14163762},{"title":"不會愛","artist":"飛輪海","uri":"spotify:track:0fL3VzJ5Q4cylaHhwbBePs","lrc":30445810},{"title":"江南","artist":"JJ Lin","uri":"spotify:track:0YgvF6fNWydNGzCY3pzK4Y","lrc":8342654},{"title":"一千零一夜","artist":"蜜雪薇琪","uri":"spotify:track:1Upjt5E3sMIDFkHj7CPr8d","lrc":22045639},{"title":"老鼠愛大米","artist":"Twins","uri":"spotify:track:0VEXnISBVeHlnlXe5WkRqg","lrc":33142709},{"title":"說愛你","artist":"JOLIN","uri":"spotify:track:6u4QtlkKJ879ElNlgw0R7M","lrc":17600424},{"title":"原來你就在我身邊","artist":"Hsiao Hung-Jen","uri":"spotify:track:2todF9NoEompZaO9kFslIn","lrc":36726273},{"title":"握不住的他","artist":"萧萧","uri":"spotify:track:3rOLLWxf35s48mMDn3pdzb","lrc":22403739},{"title":"不得不愛","artist":"Xian Zi","uri":"spotify:track:1az3ef8vePbencCSzUio06","lrc":21195330},{"title":"聽見","artist":"方雅賢","uri":"spotify:track:4NEDXlm1i1x3rt1dN1uHk9","lrc":16202747},{"title":"Letting Go","artist":"Tanya Chua","uri":"spotify:track:6FSOibqLCbhFrmGdqMbwiZ","lrc":9679579},{"title":"至少還有你","artist":"Sandy Lam","uri":"spotify:track:0fGM6yMJ1swPXt5NI0GCdl","lrc":9156370},{"title":"Lydia","artist":"F.I.R.","uri":"spotify:track:4D4KVgVNxed4Hd3rGWlCo2","lrc":16583821},{"title":"第一次","artist":"Michael Wong","uri":"spotify:track:2PXhHrVL1HkKk4fto9D8zE","lrc":21398730},{"title":"愛*轉角","artist":"Show Luo","uri":"spotify:track:1TFGynJGpBUBJBoH4AO26g","lrc":14170325},{"title":"孤單北半球","artist":"林依晨","uri":"spotify:track:3paQp0i1o5wffNjjv9gZTn","lrc":25713179},{"title":"我懷念的","artist":"Stefanie Sun","uri":"spotify:track:7z2M7DsEjZjwXBkWG3zd21","lrc":8346265},{"title":"隠形的翅膀","artist":"Angela Chang","uri":"spotify:track:6Tv5ukQ3xK8WHxJgWMM6vM","lrc":18703926},{"title":"想太多","artist":"Nicky Lee","uri":"spotify:track:30rq18pjXJkfzMzhdBK4jg","lrc":18260736},{"title":"苦茶 (feat. 黑澀會美眉)","artist":"Lollipop F, 黑澀會美眉","uri":"spotify:track:7uEZpaXWFIArc7rreOj3J5","lrc":13907869},{"title":"天灰","artist":"S.H.E","uri":"spotify:track:7rkRDQj2ASyqEMWVASQGZQ","lrc":9859921},{"title":"天空","artist":"JOLIN","uri":"spotify:track:0mBAfQuVGW2YHZvUM2NsLb","lrc":16709973},{"title":"我會很愛妳","artist":"Jerry Yan","uri":"spotify:track:1zMfP7uJhoVAfgiaRfmXHT","lrc":14984826},{"title":"橘子汽水","artist":"Nan Quan Mama","uri":"spotify:track:0f0BaT2NwtV3ao4nPxLus0","lrc":9505586},{"title":"小宇","artist":"Zhang Zhen Yue","uri":"spotify:track:2wxSjPX7frBeeTaoqvhU10","lrc":10195143},{"title":"空秋千","artist":"林宇中","uri":"spotify:track:4m5JrVnXvQLXMKBzJTAh1r","lrc":10765177},{"title":"聽海","artist":"A-Mei Chang","uri":"spotify:track:6PP6jdcHroa1Hnu4B4QpPT","lrc":9517337},{"title":"陌生人","artist":"Tanya Chua","uri":"spotify:track:3hKbA5OnjR4wBxwmpjte8h","lrc":18482035},{"title":"小情歌","artist":"sodagreen","uri":"spotify:track:4FhJ7YSRxATHnaRg4nGs6t","lrc":26114267},{"title":"Mascara（煙燻妝）","artist":"G.E.M.","uri":"spotify:track:7d8LWHYRKVGUfQf4siWYiU","lrc":16584764},{"title":"可以不可以","artist":"Della","uri":"spotify:track:3GxE1TaQO1Bgb2nxFJQZte","lrc":14499696},{"title":"接受","artist":"Fish Leong","uri":"spotify:track:702x8VYOyJQBuI0KufjQVY","lrc":24166566},{"title":"忘詞","artist":"Mayday","uri":"spotify:track:36HpDQukhAwbBgcx26n87q","lrc":41637282},{"title":"殘酷月光","artist":"Yoga Lin","uri":"spotify:track:1MvXTIyg7RsWkCPMTfEQcG","lrc":13983098},{"title":"靠近一點點","artist":"Lara Liang","uri":"spotify:track:01cO3ZfjGwlY7nMDDr5tDZ","lrc":11382238},{"title":"我們的愛","artist":"F.I.R.","uri":"spotify:track:0Q4YuuiCuxIIKUw2fb1cmV","lrc":24651065},{"title":"雨愛","artist":"Rainie Yang","uri":"spotify:track:553GNiNqcudWfsF55RBDqz","lrc":38162012},{"title":"失落沙洲","artist":"LaLa Hsu","uri":"spotify:track:2MBFevxaJ6bX6Lp7jt3UG1","lrc":17447905},{"title":"你那麼愛她","artist":"Kevin Lin, Sam Lee","uri":"spotify:track:6h9km3YJWVABKCV6SVF9LS","lrc":21118849},{"title":"好眼淚壞眼淚","artist":"Vivian Hsu","uri":"spotify:track:2s6yR0dHeXhLAwbCpeBQQO","lrc":17695730},{"title":"走火入魔","artist":"Della","uri":"spotify:track:3Cu20I7dkHHhWUAFhepnsr","lrc":24188209},{"title":"当你孤单你会想起谁","artist":"Nicholas Teo張棟樑","uri":"spotify:track:558dTfMGywYbzFX0zVU4aC","lrc":16648103},{"title":"白色風車","artist":"Jay Chou","uri":"spotify:track:627GAlNjgw3o4EsOaAsIYm","lrc":4032350},{"title":"愛的主旋律","artist":"卓文萱, Alien Huang","uri":"spotify:track:2uNHNnp1423TjUOUzP2c5W","lrc":36096391},{"title":"暖心","artist":"Yisa Yu","uri":"spotify:track:550aVIEt1dJ9kjpydwqhiz","lrc":18853491},{"title":"因為愛","artist":"WeiBird","uri":"spotify:track:2m3CrcFgbKUJv2uEFE7ihT","lrc":10759285},{"title":"帶我走","artist":"Rainie Yang","uri":"spotify:track:6xLInOiZPEeqEoLLHlFH8N","lrc":35552915},{"title":"第一時間","artist":"F4","uri":"spotify:track:7HLeXYDXO8XIneoovWaPsp","lrc":10765254}];
+
+let teams = JSON.parse(localStorage.getItem("ms_teams") || '["紅隊","藍隊"]');
+let questions = JSON.parse(localStorage.getItem("ms_qs") || "null") || AUTO_SONGS.slice();
+if (localStorage.getItem("ms_ver") !== "3") { // upgrade: swap old samples for the 2000s song pack, keep custom questions
+  const old = new Set(SAMPLES.map(q => q.title));
+  questions = [...AUTO_SONGS, ...questions.filter(q => !q.lrc && !old.has(q.title))];
+  localStorage.setItem("ms_ver", "3"); localStorage.setItem("ms_qs", JSON.stringify(questions));
+}
+let G = null; // game state
+
+const $ = id => document.getElementById(id);
+const fmt = n => "$" + n.toLocaleString();
+const norm = s => toTW(s).toLowerCase().replace(/[\s，。、,.!?！？「」『』"'…~～\-()（）:：;；]/g, "");
+const save = () => { localStorage.setItem("ms_teams", JSON.stringify(teams)); localStorage.setItem("ms_qs", JSON.stringify(questions)); };
+const esc = s => s.replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+/* ---------- Setup ---------- */
+function renderTeams() {
+  $("teamInputs").innerHTML = teams.map((t, i) =>
+    `<input value="${esc(t)}" oninput="teams[${i}]=this.value;save()" placeholder="隊伍 ${i + 1}">`).join("");
+}
+function addTeam() { if (teams.length < 6) { teams.push("隊伍" + (teams.length + 1)); save(); renderTeams(); } }
+function removeTeam() { if (teams.length > 1) { teams.pop(); save(); renderTeams(); } }
+
+function renderQs() {
+  $("qlist").innerHTML = questions.length ? questions.map((q, i) => `
+    <div class="qitem">
+      <div class="info"><b>${i + 1}. ${esc(q.title)}</b> ${q.artist ? "— " + esc(q.artist) : ""}${q.url && !q.lrc ? ` 🎵 ${fmtTime(q.start || 0)}→${q.stop != null ? fmtTime(q.stop) : "?"}` : q.lrc ? " 🎵" : ""}
+        <div class="lyric">${q.lrc ? `🎲 每次隨機抽一句歌詞${q.year ? " · " + q.year : ""}` : esc(q.lyric).replace(/\[(.+?)\]/g, '<u style="color:#ffcc33">$1</u>')}</div></div>
+      <button class="small bad" onclick="delQ(${i})">刪除</button>
+    </div>`).join("") : '<div class="hint">題庫是空的，請新增題目。</div>';
+}
+function addQuestion() {
+  const title = $("qTitle").value.trim(), lyric = $("qLyric").value.trim();
+  if (!title || !/\[.+?\]/.test(lyric)) { alertMsg("請填歌名，並在歌詞中用 [ ] 標出要猜的字"); return; }
+  const url = "";
+  const start = 0, stop = null;
+  questions.push({ title, artist: $("qArtist").value.trim(), lyric, url, start: start || 0, stop });
+  ["qTitle", "qArtist", "qLyric"].forEach(id => $(id).value = "");
+  save(); renderQs();
+}
+function delQ(i) { questions.splice(i, 1); save(); renderQs(); }
+function resetSamples() { questions = AUTO_SONGS.slice(); save(); renderQs(); }
+function exportQs() {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(questions, null, 2)], { type: "application/json" }));
+  a.download = "題庫.json"; a.click();
+}
+function importQs(e) {
+  const f = e.target.files[0]; if (!f) return;
+  f.text().then(t => {
+    try { const d = JSON.parse(t); if (!Array.isArray(d)) throw 0; questions = d; save(); renderQs(); }
+    catch { alertMsg("檔案格式錯誤"); }
+  });
+  e.target.value = "";
+}
+function alertMsg(m) { // non-blocking toast
+  const d = document.createElement("div");
+  d.textContent = m;
+  Object.assign(d.style, { position: "fixed", bottom: "24px", left: "50%", transform: "translateX(-50%)", background: "#ff4d6d", color: "#fff", padding: "12px 20px", borderRadius: "10px", zIndex: 99 });
+  document.body.appendChild(d); setTimeout(() => d.remove(), 2500);
+}
+
+/* ---------- Game ---------- */
+async function startGame() {
+  if (!SP.device) {
+    if (!localStorage.getItem("sp_refresh")) return spLogin(); // one click: log in straight from 開始遊戲
+    return alertMsg("Spotify 還在連接中，請稍等一下再按");
+  }
+  const names = teams.map(t => t.trim()).filter(Boolean);
+  if (!names.length) return alertMsg("至少需要一隊");
+  if (!questions.length) return alertMsg("題庫是空的");
+  const pool = localStorage.getItem("ms_pool") || "all";
+  let qs = pool === "pl" ? PLAYLIST_SONGS.slice() : questions.slice();
+  if (pool === "url" || pool === "top") {
+    if (G && G.loadingPool) return;
+    try {
+      G = { loadingPool: true }; alertMsg(pool === "top" ? "讀取你最常聽的歌…" : "讀取歌單中…");
+      qs = pool === "top" ? await spTopTracks() : await spLinkTracks($("plUrl").value.trim());
+    } catch (e) { G = null; return alertMsg(e.message); }
+    G = null;
+    if (!qs.length) return alertMsg("這份清單裡沒有可以玩的華語歌");
+  }
+  if ($("shuffle").checked) qs.sort(() => Math.random() - .5);
+  const jayOnly = pool === "jay";
+  if (jayOnly) qs = qs.filter(q => q.artist === "周杰倫");
+  if (!qs.length) return alertMsg("題庫裡沒有周杰倫的歌");
+  const jayCap = Math.max(0, parseInt($("jayCap").value, 10));
+  if (pool === "all" && !isNaN(jayCap)) { let n = 0; qs = qs.filter(q => q.artist !== "周杰倫" || n++ < jayCap); }
+  G = {
+    teams: names.map(n => ({ name: n, money: 0, level: 0 })),
+    qs, qi: -1, turn: -1, timer: null, left: 0, hints: new Set(), locked: false,
+  };
+  $("setup").classList.add("hidden"); $("final").classList.add("hidden"); $("game").classList.remove("hidden");
+  nextQuestion();
+}
+
+const EQ = { "妳": "你" };
+const sameCh = (a, b) => a === b || (EQ[a] || a) === (EQ[b] || b);
+function blanksOf() { return norm([...G.cur.lyric.matchAll(/\[(.+?)\]/g)].map(m => m[1]).join("")); }
+
+/* ---------- Auto lyrics (fetched live from lrclib.net) ---------- */
+let cc = null;
+function toTW(s) { return cc ? cc(s) : s; }
+(function loadOpenCC() {
+  const s = document.createElement("script");
+  s.src = "https://cdn.jsdelivr.net/npm/opencc-js@1.0.5/dist/umd/full.js";
+  s.onload = () => { try { cc = OpenCC.Converter({ from: "cn", to: "tw" }); } catch {} };
+  document.head.appendChild(s);
+})();
+const lrcCache = {};
+async function loadLrc(id) {
+  if (lrcCache[id]) return lrcCache[id];
+  let r;
+  for (let tries = 0; tries < 4; tries++) { // retry politely if rate-limited
+    r = await fetch("https://lrclib.net/api/get/" + id);
+    if (r.status !== 429) break;
+    await new Promise(res => setTimeout(res, 1500 * (tries + 1)));
+  }
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const d = await r.json(), lines = [];
+  for (const raw of (d.syncedLyrics || "").split("\n")) {
+    const stamps = [...raw.matchAll(/\[(\d+):(\d+(?:\.\d+)?)\]/g)];
+    const body = raw.replace(/\[[^\]]*\]/g, "");
+    let charTimes = null;
+    if (/<\d+:\d+(?:\.\d+)?>/.test(body)) { // enhanced LRC: time for every word
+      charTimes = []; let cur = null;
+      for (const part of body.split(/(<\d+:\d+(?:\.\d+)?>)/)) {
+        const m = part.match(/^<(\d+):(\d+(?:\.\d+)?)>$/);
+        if (m) { cur = +m[1] * 60 + +m[2]; continue; }
+        for (const ch of part) if (ch.trim() && ch !== "[" && ch !== "]") charTimes.push(cur);
+      }
+    }
+    const text = toTW(body.replace(/<[^>]*>/g, "").trim()).replace(/[\[\]]/g, "");
+    for (const m of stamps) lines.push({ t: +m[1] * 60 + +m[2], text, charTimes });
+  }
+  lines.sort((a, b) => a.t - b.t);
+  return (lrcCache[id] = lines);
+}
+function pickLine(lines) {
+  const n = lines.length, ok = [];
+  const cjk = s => [...s].filter(c => /[\u4e00-\u9fff]/.test(c)).length;
+  const bad = /作詞|作曲|編曲|製作|詞：|曲：|詞:|曲:|監製|演唱|lyric|music/i;
+  for (let i = Math.max(3, Math.floor(n * .15)); i < Math.floor(n * .9); i++) {
+    const a = norm(lines[i].text), prev = lines[i - 1].text;
+    if (a.length < 4 || a.length > 12 || cjk(a) < a.length * .7 || !prev || bad.test(a) || bad.test(prev)) continue;
+    if (lines[i].t - lines[i - 1].t < 4) continue;
+    ok.push(i);
+  }
+  return ok.length ? ok[Math.floor(Math.random() * ok.length)] : -1;
+}
+async function prepQ(q) {
+  if (!q.lrc && !q.uri) { G.cur = { lyric: q.lyric, start: q.start || 0, stop: q.stop }; return true; }
+  G.cur = { lyric: "", loading: true };
+  $("lyricLine").innerHTML = '<span style="color:var(--muted)">載入歌詞中…</span>';
+  try {
+    // lyrics timed for the exact track Spotify plays
+    if (q.uri && !q.lrc) q.lrc = await lrcForTrack(q);
+    const sp = q.uri ? { uri: q.uri, lrc: q.lrc } : await spResolve(q);
+    if (!sp || !sp.lrc) throw new Error("Spotify 上找不到這首歌或對應的歌詞");
+    const lrcId = sp.lrc;
+    const lines = await loadLrc(lrcId), i = pickLine(lines);
+    if (i < 0) throw new Error("找不到適合的句子");
+    G.cur = { lines, idx: i, lyric: lines[i - 1].text + "　[" + lines[i].text + "]", src: "sp", uri: sp.uri, lrcId,
+              start: Math.max(0, lines[Math.max(0, i - 3)].t - 1.5), stop: cutPoint(lines[i - 1], lines[i]) };
+    G.cur.start = Math.max(G.cur.start, G.cur.stop - MAX_CLIP); // never play more than 20 seconds
+    return true;
+  } catch (e) {
+    $("lyricLine").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}，自動換下一首…</span>`;
+    const qi = G.qi; setTimeout(() => { if (G.qi === qi && !G.locked) { G.qi--; G.turn = (G.turn - 1 + G.teams.length) % G.teams.length; G.qs.splice(qi, 1); nextQuestion(); } }, 1200);
+    G.cur = { lyric: "", failed: true }; return false;
+  }
+}
+async function reroll() {
+  if (G.locked || !curQ().lrc) return alertMsg("這題不能換句");
+  if (G.rerolled) return alertMsg("每題只能換一次句");
+  G.rerolled = true; $("rerollBtn").disabled = true;
+  stopMusic(); stopTimer(); G.hints = new Set();
+  $("singPrompt").classList.add("hidden");
+  if (await prepQ(curQ())) renderLyric();
+}
+function curQ() { return G.qs[G.qi]; }
+function curTeam() { return G.teams[G.turn]; }
+
+async function nextQuestion() {
+  stopTimer();
+  G.qi++; G.turn = (G.turn + 1) % G.teams.length;
+  if (G.qi >= G.qs.length) return endGame();
+  G.hints = new Set(); G.locked = true; // locked until a song is picked
+  stopMusic(); stopMic();
+  $("qNum").textContent = G.qi + 1; $("qTotal").textContent = G.qs.length;
+  $("turnName").textContent = curTeam().name;
+  $("result").textContent = ""; $("result").className = "result";
+  $("singPrompt").classList.add("hidden"); $("musicBtn").classList.add("hidden");
+  $("answerInput").value = ""; $("answerInput").disabled = true;
+  renderLadder(); renderScores();
+  // the team picks one of the next 3 songs
+  const rest = G.qs.length - G.qi;
+  G.opts = [...Array(rest).keys()].sort(() => Math.random() - .5).slice(0, 3).map(k => G.qi + k);
+  renderPicker();
+}
+function renderPicker() {
+  const opts = G.opts.map(i => G.qs[i]);
+  const canSwap = G.repickedAt !== G.qi && G.qs.length - G.qi > 3;
+  $("songTitle").innerHTML = "🎶 選一首歌";
+  $("lyricLine").innerHTML = `<div class="picker">${opts.map((o, k) =>
+    `<button class="pick" onclick="pickSong(${k})"><b>${esc(o.title)}</b><small>${esc(o.artist || "")}</small></button>`).join("")}</div>` +
+    (canSwap ? `<div style="text-align:center;margin-top:14px"><button onclick="repick()">🔀 都不會？換一組（1 次）</button></div>` : "");
+}
+// swap all 3 options once per turn, avoiding the ones just shown when possible
+function repick() {
+  if (!G.locked || G.repickedAt === G.qi) return;
+  G.repickedAt = G.qi;
+  const all = [...Array(G.qs.length - G.qi).keys()].map(k => G.qi + k);
+  let pool = all.filter(i => !G.opts.includes(i));
+  if (pool.length < 3) pool = pool.concat(all.filter(i => G.opts.includes(i)).sort(() => Math.random() - .5));
+  G.opts = pool.sort(() => Math.random() - .5).slice(0, 3);
+  beep(660, .08); renderPicker();
+}
+function pickSong(k) {
+  if (!G.locked || G.cur && G.cur.loading) return;
+  const i = G.opts[k];
+  [G.qs[G.qi], G.qs[i]] = [G.qs[i], G.qs[G.qi]]; // picked song becomes this question
+  startQuestion();
+}
+async function startQuestion() {
+  G.locked = false; G.rerolled = false; $("rerollBtn").disabled = false;
+  const q = curQ();
+  $("songTitle").innerHTML = `${esc(q.title)}${q.artist ? `<small>${esc(q.artist)}</small>` : ""}`;
+  $("musicBtn").classList.toggle("hidden", !q.lrc && !q.uri);
+  $("singPrompt").classList.add("hidden"); stopMusic(); stopMic();
+  $("answerInput").value = ""; $("answerInput").disabled = false; $("answerInput").focus();
+  $("result").textContent = ""; $("result").className = "result";
+
+  renderLadder(); renderScores();
+  const qi = G.qi;
+  if (await prepQ(q) && qi === G.qi) renderLyric();
+}
+
+function renderLyric(states) {
+  let idx = 0;
+  const html = esc(G.cur.lyric).replace(/\[(.+?)\]/g, (_, word) => {
+    const boxes = [...norm(word)].map(ch => {
+      const i = idx++;
+      const st = states ? states[i] : null;
+      if (st) return `<span class="box ${st.cls}">${esc(st.ch)}</span>`;
+      if (G.hints.has(i)) return `<span class="box hint">${esc(ch)}</span>`;
+      return `<span class="box star">★</span>`;
+    }).join("");
+    return `<span class="boxes">${boxes}</span>`;
+  });
+  // wrap every character outside the boxes so it can glow as it's sung
+  $("lyricLine").innerHTML = html.split(/(<span class="boxes">.*?<\/span><\/span>|<span class="boxes"><\/span>)/).map((part, n) =>
+    n % 2 ? part : part.replace(/&[a-z]+;|[^<>]/g, ch => ch.trim() ? `<span class="c">${ch}</span>` : ch)).join("");
+  if (states) $("lyricLine").querySelectorAll(".c").forEach(el => el.classList.add("lit"));
+}
+// light up the first `frac` of the lead-in sentence
+function setGlow(frac) {
+  const cs = $("lyricLine").querySelectorAll(".c"), k = Math.round(Math.max(0, Math.min(1, frac)) * cs.length);
+  cs.forEach((el, i) => el.classList.toggle("lit", i < k));
+}
+
+function prize() {
+  const base = LADDER[Math.min(curTeam().level, LADDER.length - 1)];
+  return G.hints.size ? Math.round(base / 2) : base;
+}
+
+function renderLadder() {
+  const lvl = curTeam().level;
+  $("ladder").innerHTML = LADDER.map((v, i) =>
+    `<div class="rung ${i < lvl ? "done" : ""} ${i === Math.min(lvl, LADDER.length - 1) ? "current" : ""} ${i === LADDER.length - 1 ? "top" : ""}">
+      <span>${i + 1}</span><span>${fmt(v)}</span></div>`).join("");
+}
+
+function renderScores(target = "scores") {
+  const list = target === "scores" ? G.teams : G.teams.slice().sort((a, b) => b.money - a.money);
+  $(target).innerHTML = list.map(t => `
+    <div class="team ${target === "scores" && t === curTeam() ? "active" : ""}">
+      <div class="name">${esc(t.name)}</div><div class="money">${fmt(t.money)}</div>
+      <div class="hint">已爬到第 ${t.level} 階</div></div>`).join("");
+}
+
+function lockAnswer() {
+  if (G.locked) return;
+  if (!G.cur || !G.cur.lyric) return;
+  const ans = [...blanksOf()];
+  const guess = [...norm($("answerInput").value)];
+  if (!guess.length) return alertMsg("請先輸入答案");
+  G.locked = true; stopTimer(); stopMic(); $("answerInput").disabled = true;
+  $("singPrompt").classList.add("hidden");
+  const states = ans.map(() => null);
+  drumroll();
+  // reveal one character at a time, show-style
+  ans.forEach((ch, i) => setTimeout(() => {
+    const g = guess[i] || "　";
+    const ok = sameCh(g, ch);
+    states[i] = { ch: g, cls: ok ? "ok" : "bad" };
+    renderLyric(states);
+    if (ok) { beep(880 + i * 60, .12); setTimeout(() => beep(1320 + i * 60, .1), 70); } // rising ding per right character
+    else buzz(); // low buzz per wrong one
+    if (i === ans.length - 1) setTimeout(() => finish(ans.filter((c, k) => sameCh(guess[k], c)).length / ans.length), 500);
+  }, 450 * (i + 1)));
+}
+
+// score: true/1 = all correct, false/0 = wrong, 0 < x < 1 = share of characters right (partial prize)
+function finish(score) {
+  G.locked = true; stopTimer(); stopMic(); $("singPrompt").classList.add("hidden");
+  const t = curTeam(), frac = score === true ? 1 : score === false ? 0 : score;
+  if (frac > 0 && frac < 1) {
+    const p = Math.round(prize() * frac / 100) * 100; t.money += p;
+    const pct = Math.round(frac * 100);
+    $("result").textContent = `答對 ${pct}%！+${fmt(p)}（全對才能爬上下一階）正確答案：${blanksOf()}`; $("result").className = "result partial";
+    beep(660, .2);
+  } else if (frac === 1) {
+    const p = prize(); t.money += p; t.level = Math.min(t.level + 1, LADDER.length);
+    $("result").textContent = `答對了！+${fmt(p)}`; $("result").className = "result ok";
+    beep(880, .15); setTimeout(() => beep(1320, .25), 150);
+    if (t.level === LADDER.length) confetti();
+  } else {
+    $("result").textContent = `答錯了！正確答案：${blanksOf()}`; $("result").className = "result bad";
+    beep(200, .4);
+  }
+  renderLadder(); renderScores();
+}
+
+function hostJudge(ok) {
+  if (G.locked && $("result").textContent) return;
+  G.locked = true; $("answerInput").disabled = true;
+  if (ok) revealAnswer(true);
+  finish(ok);
+}
+
+function revealAnswer(silent) {
+  if (!G.cur.lyric) return;
+  const ans = [...blanksOf()];
+  if (silent === true) { renderLyric(ans.map(ch => ({ ch, cls: "ok" }))); }
+  else { // flip the stars one by one with a chime
+    const st = ans.map(() => null);
+    ans.forEach((ch, i) => setTimeout(() => { st[i] = { ch, cls: "ok" }; renderLyric(st); beep(660 + i * 70, .12); }, 220 * i));
+  }
+  if (silent !== true && !$("result").textContent) {
+    G.locked = true; stopTimer(); $("answerInput").disabled = true;
+    $("result").textContent = "答案公布（本題不計分）"; $("result").className = "result";
+  }
+}
+
+function giveHint() {
+  if (G.locked || !G.cur.lyric) return;
+  const ans = [...blanksOf()];
+  const remaining = ans.map((_, i) => i).filter(i => !G.hints.has(i));
+  if (remaining.length <= 1) return alertMsg("不能再提示了");
+  G.hints.add(remaining[Math.floor(Math.random() * remaining.length)]);
+  renderLyric();
+}
+
+/* ---------- Time helpers ---------- */
+function ytId(u) { const m = u.match(/(?:youtu\.be\/|v=|\/embed\/|\/shorts\/)([\w-]{11})/); return m ? m[1] : null; }
+function parseTime(v) {
+  v = (v || "").trim(); if (!v) return null;
+  const parts = v.split(":").map(Number); if (parts.some(isNaN)) return null;
+  return parts.reduce((a, b) => a * 60 + b, 0);
+}
+function fmtTime(s) { return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"); }
+
+let stopWatch = null, backupTick = null;
+function off() { return 0; }
+function cutAdj() { return 0; }
+function songKey() { return G.cur && G.cur.uri || ""; }
+
+const MAX_CLIP = 20;     // longest clip, in seconds
+const CUT_MARGIN = 0.6;  // seconds before the hidden line starts (line timing is already corrected by the song's sync)
+const PAUSE_LAG = 0.35;  // Spotify's web player needs a moment to actually go silent
+// LRC only stores when a line starts, not when it ends. With word timings we can cut just after the
+// lead-in's last word; otherwise cut a short margin before the hidden line.
+function cutPoint(prev, hidden) {
+  const latest = hidden.t - CUT_MARGIN;
+  const ts = (prev.charTimes || []).filter(x => x != null);
+  if (ts.length) return Math.min(latest, Math.max(...ts) + 0.7);
+  return latest;
+}
+const KARAOKE_LEAD = 0.6; // show each line slightly before it's sung, like karaoke
+function mediaTime() { return spNow(); }
+async function playClip() {
+  const q = curQ(), c = G.cur;
+  if (!c || !c.lyric || G.locked) return;
+  const from = Math.max(0, (c.start || 0) + off());
+  if (c.src === "sp") {
+    stopMusic(); stopTimer();
+    $("singPrompt").classList.add("hidden");
+    $("musicBtn").textContent = "🎵 播放中…"; setGlow(0);
+    try { await spPlay(c.uri, from); } catch (e) { $("musicBtn").textContent = "🎵 播放音樂"; return alertMsg("Spotify 播放失敗：" + e.message); }
+  } else return;
+  clk = { v: -1, at: 0 };
+  if (c.stop != null) { const loop = () => { if (!stopWatch) return; tick(); if (stopWatch) stopWatch = requestAnimationFrame(loop); }; const tick = () => {
+    let raw = mediaTime();
+    if (raw < 0) { // position unknown: fall back to elapsed time since we asked Spotify to play
+      const el = (performance.now() - SP.reqAt) / 1000;
+      if (el < 1.2) return;               // give Spotify a moment to start
+      raw = (c.start || 0) + off() + el - 0.6; // assume ~0.6 s start-up delay
+    }
+    const t = raw - off(); // in lyric time
+    if (c.lines) {
+      const prev = c.lines[c.idx - 1];
+      if (prev.charTimes) { // real per-word timing
+        const cs = $("lyricLine").querySelectorAll(".c");
+        cs.forEach((el, i) => el.classList.toggle("lit", prev.charTimes[i] != null && prev.charTimes[i] <= t + 0.1));
+      } else setGlow(t + 0.1 >= prev.t ? 1 : 0); // only line timing available: glow the whole line when it starts
+    }
+    if (t >= c.stop - PAUSE_LAG - cutAdj()) { spSilence(); stopMusic(); setGlow(1); singNow(); }
+  }; stopWatch = requestAnimationFrame(loop); backupTick = setInterval(() => { if (stopWatch) tick(); }, 50); }
+}
+function stopMusic() {
+  if (stopWatch) { cancelAnimationFrame(stopWatch); stopWatch = null; }
+  if (backupTick) { clearInterval(backupTick); backupTick = null; }
+  if (SP.player && G && G.cur && G.cur.src === "sp") SP.player.pause().catch(() => {});
+  $("musicBtn").textContent = "🎵 播放音樂";
+}
+/* ---------- Spotify (official Web Playback SDK + Web API, PKCE login) ---------- */
+const SRC = "sp";
+const SP = { player: null, device: null, state: null, stateAt: 0, target: null, lastPoll: 0, sdk: false };
+const SP_REDIRECT = location.origin + location.pathname.replace(/\/$/, "/index.html"); // same URI whether opened at / or /index.html
+const SP_SCOPES = "streaming user-read-email user-read-private user-modify-playback-state user-read-playback-state user-top-read playlist-read-private playlist-read-collaborative";
+function setSrc() { spBoot(); }
+function spStatus(t) {
+  $("spStatus").textContent = t;
+  const on = !!localStorage.getItem("sp_refresh");
+  $("spLoginBtn").textContent = on ? "🔄 重新登入" : "🎧 用 Spotify 登入";
+  $("spLogoutBtn").classList.toggle("hidden", !on);
+}
+const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const SP_DEFAULT_CLIENT = "ecebdd0b5cca4e938b033f8d693f99eb"; // public id of the game's Spotify app (PKCE, no secret)
+function spLogout() {
+  ["sp_access", "sp_exp", "sp_refresh"].forEach(k => localStorage.removeItem(k));
+  location.reload();
+}
+async function spLogin() {
+  const id = $("spClient").value.trim() || SP_DEFAULT_CLIENT;
+  localStorage.setItem("sp_client", id);
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
+  sessionStorage.setItem("sp_verifier", verifier);
+  const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    client_id: id, response_type: "code", redirect_uri: SP_REDIRECT, scope: SP_SCOPES,
+    code_challenge_method: "S256", code_challenge: challenge });
+}
+async function spTokenRequest(params) {
+  const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.error_description || d.error || r.status);
+  localStorage.setItem("sp_access", d.access_token);
+  localStorage.setItem("sp_exp", String(Date.now() + (d.expires_in - 60) * 1000));
+  if (d.refresh_token) localStorage.setItem("sp_refresh", d.refresh_token);
+  return d.access_token;
+}
+let spRefreshing = null;
+async function spToken() {
+  if (localStorage.getItem("sp_access") && Date.now() < +localStorage.getItem("sp_exp")) return localStorage.getItem("sp_access");
+  if (spRefreshing) return spRefreshing; // one refresh at a time: Spotify rotates refresh tokens
+  const rt = localStorage.getItem("sp_refresh");
+  if (!rt) throw new Error("尚未登入 Spotify");
+  spRefreshing = spTokenRequest({ grant_type: "refresh_token", refresh_token: rt, client_id: localStorage.getItem("sp_client") || SP_DEFAULT_CLIENT })
+    .finally(() => { spRefreshing = null; });
+  return spRefreshing;
+}
+// refresh shortly before expiry so play/search never waits on it
+setInterval(() => { if (localStorage.getItem("sp_refresh") && Date.now() > +localStorage.getItem("sp_exp") - 5 * 60e3) { localStorage.setItem("sp_exp", "0"); spToken().catch(() => {}); } }, 60e3);
+async function spApi(path, opts = {}) {
+  const r = await fetch("https://api.spotify.com/v1" + path, { ...opts, headers: { Authorization: "Bearer " + await spToken(), "Content-Type": "application/json" } });
+  if (r.status === 204) return null;
+  const d = await r.json().catch(() => null);
+  if (!r.ok) throw new Error((d && d.error && d.error.message) || "HTTP " + r.status);
+  return d;
+}
+async function spHandleRedirect() {
+  const u = new URL(location.href), code = u.searchParams.get("code"), err = u.searchParams.get("error");
+  if (!code && !err) return;
+  if (code) spStatus("登入中…");
+  history.replaceState(null, "", SP_REDIRECT);
+  if (err) return alertMsg("Spotify 登入取消：" + err);
+  try {
+    await spTokenRequest({ grant_type: "authorization_code", code, redirect_uri: SP_REDIRECT,
+      client_id: localStorage.getItem("sp_client") || SP_DEFAULT_CLIENT, code_verifier: sessionStorage.getItem("sp_verifier") });
+    setSrc("sp");
+  } catch (e) { alertMsg("Spotify 登入失敗：" + e.message); }
+}
+// load the player SDK right away, in parallel with the login/token step
+function spLoadSdk() {
+  if (SP.sdk) return; SP.sdk = true;
+  const s = document.createElement("script"); s.src = "https://sdk.scdn.co/spotify-player.js"; document.head.appendChild(s);
+}
+function spBoot() {
+  spLoadSdk();
+  if (!localStorage.getItem("sp_refresh")) {
+    if (!new URL(location.href).searchParams.get("code")) spStatus("尚未連接（按「連接 Spotify」登入）");
+    return;
+  }
+  if (SP.player) return;
+  spStatus("連接中…");
+  spToken().catch(() => {}); // warm the token while the SDK loads
+  if (SP.sdkReady) spMakePlayer();
+}
+window.onSpotifyWebPlaybackSDKReady = () => { SP.sdkReady = true; if (localStorage.getItem("sp_refresh") && !SP.player) spMakePlayer(); };
+function spMakePlayer() {
+  const p = new Spotify.Player({ name: "百萬歌王", getOAuthToken: cb => spToken().then(cb).catch(e => spStatus("登入過期，請重新連接：" + e.message)), volume: 1 });
+  p.addListener("ready", ({ device_id }) => { SP.device = device_id; spStatus("✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放"); });
+  p.addListener("not_ready", () => { SP.device = null; spStatus("Spotify 播放器離線，重新整理頁面試試"); });
+  p.addListener("initialization_error", e => spStatus("此瀏覽器無法播放 Spotify：" + e.message));
+  p.addListener("authentication_error", e => spStatus("登入失效，請重新連接：" + e.message));
+  p.addListener("account_error", () => spStatus("需要 Spotify Premium 才能在網頁播放"));
+  p.addListener("player_state_changed", st => { if (st) { SP.state = st; SP.stateAt = performance.now(); } });
+  p.connect(); SP.player = p;
+};
+// Find the song on Spotify, then the lrclib entry timed for that exact track length.
+async function spResolve(q) {
+  const key = "sp_track:" + q.title + "|" + q.artist, hit = localStorage.getItem(key);
+  if (hit) return JSON.parse(hit);
+  const d = await spApi("/search?" + new URLSearchParams({ q: `${q.title} ${q.artist}`, type: "track", limit: "10", market: "from_token" }));
+  const items = (d.tracks.items || []).filter(t => !/live|演唱會|remix|伴奏|instrumental/i.test(t.name + " " + t.album.name));
+  const sameName = items.filter(t => norm(t.name).includes(norm(q.title)) || norm(q.title).includes(norm(t.name)));
+  let res = null;
+  for (const t of (sameName.length ? sameName : items).slice(0, 4)) {
+    const dur = t.duration_ms / 1000, lrc = await lrcForDuration(q, dur);
+    if (lrc) { res = { uri: t.uri, dur, lrc }; break; }
+  }
+  if (res) localStorage.setItem(key, JSON.stringify(res));
+  return res;
+}
+// lrclib entry whose track length matches Spotify's within 2 seconds and has a usable line
+async function lrcForDuration(q, dur) {
+  const r = await fetch("https://lrclib.net/api/search?" + new URLSearchParams(q.artist ? { track_name: q.title, artist_name: q.artist } : { track_name: q.title }));
+  if (!r.ok) return null;
+  const list = (await r.json()).filter(x => x.syncedLyrics && Math.abs(x.duration - dur) <= 2);
+  list.sort((a, b) => Math.abs(a.duration - dur) - Math.abs(b.duration - dur));
+  for (const x of list) { try { if (pickLine(await loadLrc(x.id)) >= 0) return x.id; } catch {} }
+  return null;
+}
+// ---- songs from a pasted Spotify link or the user's top tracks ----
+const hasCJK = s => /[\u4e00-\u9fff]/.test(s || "");
+const cleanTitle = s => s.replace(/\s*[-–]\s*.*$/, "").replace(/\s*[(（\[【].*?[)）\]】]/g, "").trim() || s;
+function trackToQ(t) {
+  if (!t || t.type && t.type !== "track" || t.is_local || !t.uri) return null;
+  const artist = (t.artists || []).map(a => a.name)[0] || "";
+  const title = toTW(cleanTitle(t.name));
+  if (!hasCJK(title + artist)) return null; // the game only works with Chinese lyrics
+  return { title, artist: toTW(artist), uri: t.uri, dur: t.duration_ms / 1000 };
+}
+function dedupe(list) { const seen = new Set(); return list.filter(q => q && !seen.has(q.uri) && seen.add(q.uri)); }
+async function spPages(path) {
+  const out = []; let next = path;
+  while (next && out.length < 1000) {
+    const d = await spApi(next.replace("https://api.spotify.com/v1", ""));
+    out.push(...(d.items || [])); next = d.next;
+  }
+  return out;
+}
+async function spLinkTracks(link) {
+  const m = (link || "").match(/(playlist|album)[/:]([A-Za-z0-9]{22})/);
+  if (!m) throw new Error("請貼上 Spotify 歌單或專輯連結（open.spotify.com/playlist/… 或 /album/…）");
+  const [, kind, id] = m;
+  try {
+    if (kind === "album") {
+      const items = await spPages(`/albums/${id}/tracks?limit=50`);
+      return dedupe(items.map(trackToQ));
+    }
+    let items;
+    try { items = await spPages(`/playlists/${id}/items?limit=50`); }
+    catch { items = await spPages(`/playlists/${id}/tracks?limit=50`); }
+    return dedupe(items.map(it => trackToQ(it.item || it.track)));
+  } catch (e) {
+    if (/scope/i.test(e.message)) throw new Error("請重新按「連接 Spotify」，同意讀取歌單的權限");
+    throw new Error("讀不到這個歌單（" + e.message + "）。Spotify 官方製作的歌單可能讀不到，可以先把歌加到你自己的歌單再貼連結。");
+  }
+}
+async function spTopTracks() {
+  try {
+    const all = [];
+    for (const r of ["short_term", "medium_term", "long_term"]) {
+      const d = await spApi(`/me/top/tracks?time_range=${r}&limit=50`);
+      all.push(...(d.items || []).map(trackToQ));
+    }
+    return dedupe(all);
+  } catch (e) {
+    if (/scope|permission|403/i.test(e.message)) throw new Error("請重新按「連接 Spotify」，同意讀取你的收聽紀錄");
+    throw e;
+  }
+}
+// lrclib entry for a known Spotify track (same length within 2s); cached by uri
+async function lrcForTrack(q) {
+  const key = "sp_lrc:" + q.uri, hit = localStorage.getItem(key);
+  if (hit) return +hit || null;
+  let id = await lrcForDuration(q, q.dur);
+  if (!id) id = await lrcForDuration({ title: q.title, artist: "" }, q.dur); // artist name may differ (e.g. English name)
+  if (id) localStorage.setItem(key, id);
+  return id;
+}
+async function spPlay(uri, fromSec) {
+  if (!SP.player || !SP.device) throw new Error("Spotify 尚未連接");
+  await SP.player.activateElement();
+  await SP.player.setVolume(1);
+  SP.state = null; SP.target = uri; SP.reqAt = performance.now(); SP.clipLen = null;
+  await spApi("/me/player/play?device_id=" + SP.device, { method: "PUT", body: JSON.stringify({ uris: [uri], position_ms: Math.round(fromSec * 1000) }) });
+}
+// current track position in seconds; -1 until our track is actually playing
+function spNow() {
+  const n = performance.now();
+  if (SP.player && n - SP.lastPoll > 200) { SP.lastPoll = n; SP.player.getCurrentState().then(st => { if (st) { SP.state = st; SP.stateAt = performance.now(); } }); }
+  const st = SP.state;
+  const tr = st && st.track_window && st.track_window.current_track;
+  // Spotify may "relink" to a different copy of the same song for your region, so the playing uri can differ;
+  // accept the requested uri, the original it was linked from, or any track that started after our play request.
+  const ours = tr && (tr.uri === SP.target || (tr.linked_from && tr.linked_from.uri === SP.target) || SP.stateAt > SP.reqAt);
+  if (!st || st.paused || !ours) return -1;
+  if (SP.playingSince == null || SP.playingSince < SP.reqAt) SP.playingSince = n; // first moment we saw it playing
+  return st.position / 1000 + (n - SP.stateAt) / 1000;
+}
+function spSilence() { if (SP.player) { SP.player.setVolume(0).catch(() => {}); SP.player.pause().catch(() => {}); } }
+
+function singNow() {
+  beep(1000, .12);
+  $("singPrompt").classList.remove("hidden");
+}
+
+/* ---------- Mic (speech recognition, Chrome) ---------- */
+let rec = null;
+function toggleMic() {
+  if (G.locked) return;
+  if (rec) return stopMic();
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return alertMsg("這個瀏覽器不支援語音辨識，請用 Chrome，或由主持人手動輸入");
+  const me = new SR(); rec = me; me.lang = "zh-TW"; me.interimResults = true; me.continuous = true;
+  const base = $("answerInput").value; // keep whatever was already typed
+  // ignore late results that arrive after the mic was stopped (they used to refill a cleared box)
+  me.onresult = e => { if (rec !== me) return; $("answerInput").value = base + toTW([...e.results].map(r => r[0].transcript).join("")); };
+  me.onend = () => { if (rec === me) { rec = null; $("micBtn").classList.remove("rec"); } };
+  rec.onerror = e => alertMsg("語音辨識錯誤：" + e.error);
+  rec.start(); $("micBtn").classList.add("rec");
+}
+function stopMic() { const r = rec; rec = null; if (r) { try { r.abort(); } catch {} } $("micBtn").classList.remove("rec"); }
+
+function toggleTimer() {} // countdown removed
+function stopTimer() { if (G && G.timer) { clearInterval(G.timer); G.timer = null; } }
+
+function endGame() {
+  stopTimer(); stopMusic(); stopMic();
+  $("game").classList.add("hidden"); $("final").classList.remove("hidden");
+  const best = Math.max(...G.teams.map(t => t.money));
+  const winners = G.teams.filter(t => t.money === best).map(t => t.name);
+  $("winner").textContent = best > 0 ? `${winners.join("、")} 獲勝！ ${fmt(best)}` : "沒有人得分 😅";
+  renderScores("finalScores");
+  if (best > 0) confetti();
+}
+function backToSetup() { $("final").classList.add("hidden"); $("setup").classList.remove("hidden"); }
+
+/* ---------- FX ---------- */
+let actx;
+function beep(freq, dur) {
+  try {
+    actx = actx || new AudioContext();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.frequency.value = freq; o.type = "triangle";
+    g.gain.setValueAtTime(.15, actx.currentTime); g.gain.exponentialRampToValueAtTime(.001, actx.currentTime + dur);
+    o.connect(g).connect(actx.destination); o.start(); o.stop(actx.currentTime + dur);
+  } catch {}
+}
+function buzz() { beep(140, .28); setTimeout(() => beep(110, .22), 60); }
+function drumroll(n = 8) { for (let i = 0; i < n; i++) setTimeout(() => beep(300 + (i % 2) * 40, .05), i * 55); }
+function confetti() {
+  const colors = ["#ffcc33", "#ff4d6d", "#2ecc71", "#b86bff", "#4dc9ff"];
+  for (let i = 0; i < 120; i++) {
+    const c = document.createElement("div"); c.className = "confetti";
+    c.style.left = Math.random() * 100 + "vw"; c.style.background = colors[i % colors.length];
+    c.style.animationDuration = 2 + Math.random() * 2 + "s"; c.style.animationDelay = Math.random() * .8 + "s";
+    document.body.appendChild(c); setTimeout(() => c.remove(), 5000);
+  }
+}
+
+$("answerInput").addEventListener("input", e => { if (rec && e.isTrusted) stopMic(); });
+$("answerInput").addEventListener("compositionend", e => { const el = e.target, v = toTW(el.value); if (v !== el.value) el.value = v; });
+$("answerInput").addEventListener("change", e => { e.target.value = toTW(e.target.value); });
+$("answerInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) lockAnswer(); });
+if (location.hostname === "localhost") location.replace(location.href.replace("//localhost", "//127.0.0.1"));
+renderTeams(); renderQs();
+$("jayCap").value = localStorage.getItem("ms_jaycap") ?? "3";
+function setPool(v) {
+  localStorage.setItem("ms_pool", v);
+  document.querySelectorAll('input[name=pool]').forEach(r => r.checked = r.value === v);
+  $("jayCapRow").classList.toggle("hidden", v !== "all"); // cap only applies to the built-in mix
+  $("plUrlRow").classList.toggle("hidden", v !== "url");
+  const hint = { url: "開始遊戲時會讀取歌單裡的歌。只保留華語歌，找不到同步歌詞的歌會自動跳過。Spotify 官方製作的歌單（例如 Top 50、編輯精選）可能讀不到，可以先把歌加到你自己的歌單。",
+                 top: "用你 Spotify 帳號最近 4 週、6 個月和全部時間最常聽的歌（最多約 150 首，只保留華語歌）。第一次使用要重新按「連接 Spotify」，同意讀取收聽紀錄。" }[v];
+  $("poolHint").textContent = hint || ""; $("poolHint").classList.toggle("hidden", !hint);
+}
+$("plUrl").value = localStorage.getItem("ms_plurl") || "";
+setPool(localStorage.getItem("ms_pool") || "all");
+{ const c = localStorage.getItem("sp_client"); $("spClient").value = c && c !== SP_DEFAULT_CLIENT ? c : ""; }
+$("spRedirectShow").textContent = SP_REDIRECT;
+setSrc(SRC);
+spHandleRedirect();
+</script>
+</body>
+</html>
