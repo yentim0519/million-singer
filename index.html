@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v27</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v28</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -778,6 +778,19 @@ function spBoot() {
   if (SP.sdkReady) spMakePlayer();
 }
 window.onSpotifyWebPlaybackSDKReady = () => { SP.sdkReady = true; if (localStorage.getItem("sp_refresh") && !SP.player) spMakePlayer(); };
+// The player only says "account error"; ask Spotify which account this is and what plan it has
+async function spAccountError() {
+  try {
+    const me = await spApi("/me"), name = me.display_name || me.id;
+    $("spUser").textContent = name; $("spUserRow").classList.remove("hidden");
+    if (me.product && me.product !== "premium") spStatus(`帳號 ${name} 的方案是 ${me.product}，需要 Spotify Premium 才能在網頁播放`);
+    else spStatus(`帳號 ${name} 是 Premium，但 Spotify 拒絕網頁播放。請確認這個帳號的 email 已加到 App 的 User Management，然後按「登出」再重新登入`);
+  } catch (e) {
+    spStatus(/403|not registered|forbidden/i.test(e.message)
+      ? "這個 Spotify 帳號沒有權限使用這個 App：請把它的 email 加到 developer.spotify.com 的 User Management，然後重新登入"
+      : "Spotify 帳號錯誤：" + e.message);
+  }
+}
 // show whose account is connected
 async function spShowUser() {
   try {
@@ -792,7 +805,7 @@ function spMakePlayer() {
   p.addListener("not_ready", () => { SP.device = null; spStatus("Spotify 播放器離線，重新整理頁面試試"); });
   p.addListener("initialization_error", e => spStatus("此瀏覽器無法播放 Spotify：" + e.message));
   p.addListener("authentication_error", e => spStatus("登入失效，請重新連接：" + e.message));
-  p.addListener("account_error", () => spStatus("需要 Spotify Premium 才能在網頁播放"));
+  p.addListener("account_error", () => spAccountError());
   p.addListener("player_state_changed", st => { if (st) { SP.state = st; SP.stateAt = performance.now(); } });
   p.connect(); SP.player = p;
 };
@@ -1026,6 +1039,7 @@ const I18N = {
   "✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放": "✅ Connected to Spotify — music will play through Spotify",
   "Spotify 播放器離線，重新整理頁面試試": "Spotify player went offline — try reloading the page",
   "需要 Spotify Premium 才能在網頁播放": "Spotify Premium is required to play in the browser",
+  "這個 Spotify 帳號沒有權限使用這個 App：請把它的 email 加到 developer.spotify.com 的 User Management，然後重新登入": "This Spotify account isn't allowed to use this app: add its email under User Management at developer.spotify.com, then log in again",
   "請貼上 Spotify 歌單或專輯連結（open.spotify.com/playlist/… 或 /album/…）": "Paste a Spotify playlist or album link (open.spotify.com/playlist/… or /album/…)",
   "請重新按「連接 Spotify」，同意讀取歌單的權限": "Press “Log in with Spotify” again and allow reading playlists",
   "請重新按「連接 Spotify」，同意讀取你的收聽紀錄": "Press “Log in with Spotify” again and allow reading your listening history",
@@ -1044,6 +1058,9 @@ const I18N_RX = [
   [/^Spotify 播放失敗：(.*)$/, (m, a) => "Spotify playback failed: " + tr(a)], [/^Spotify 登入取消：(.*)$/, "Spotify login cancelled: $1"],
   [/^Spotify 登入失敗：(.*)$/, "Spotify login failed: $1"], [/^此瀏覽器無法播放 Spotify：(.*)$/, "This browser can't play Spotify: $1"],
   [/^登入過期，請重新連接：(.*)$/, (m, a) => "Login expired, please log in again: " + tr(a)], [/^登入失效，請重新連接：(.*)$/, "Login invalid, please log in again: $1"],
+  [/^帳號 (.+) 的方案是 (\S+)，需要 Spotify Premium 才能在網頁播放$/, "Account $1 is on the $2 plan — Spotify Premium is required to play in the browser"],
+  [/^帳號 (.+) 是 Premium，但 Spotify 拒絕網頁播放。[\s\S]*$/, "Account $1 is Premium, but Spotify refused browser playback. Make sure this account's email is in the app's User Management, then log out and log in again."],
+  [/^Spotify 帳號錯誤：(.*)$/, "Spotify account error: $1"],
   [/^語音辨識錯誤：(.*)$/, "Speech recognition error: $1"],
 ];
 let LANG = localStorage.getItem("ms_lang") || "zh";
