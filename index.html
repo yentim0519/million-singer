@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v26</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v27</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -155,9 +155,11 @@
       <div id="spSetup" style="margin-top:10px">
         <div class="row" style="flex-wrap:nowrap;align-items:center">
           <button class="gold" id="spLoginBtn" onclick="spLogin()">🎧 用 Spotify 登入</button>
+          <button class="small hidden" id="spSwitchBtn" onclick="spLogin(true)">👤 換帳號</button>
           <button class="small hidden" id="spLogoutBtn" onclick="spLogout()">登出</button>
         </div>
         <div class="hint" id="spStatus">尚未連接</div>
+        <div class="hint hidden" id="spUserRow"><span>目前帳號：</span><b id="spUser" data-notr></b></div>
         <details style="margin-top:8px"><summary class="hint" style="cursor:pointer">進階設定（用自己的 Spotify App）</summary>
           <label style="margin-top:8px">Spotify Client ID</label>
           <input id="spClient" placeholder="留空就用內建的" autocomplete="off">
@@ -697,14 +699,18 @@ function spStatus(t) {
   const on = !!localStorage.getItem("sp_refresh");
   $("spLoginBtn").textContent = on ? "🔄 重新登入" : "🎧 用 Spotify 登入";
   $("spLogoutBtn").classList.toggle("hidden", !on);
+  $("spSwitchBtn").classList.toggle("hidden", !on);
 }
 const b64url = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const SP_DEFAULT_CLIENT = "ecebdd0b5cca4e938b033f8d693f99eb"; // public id of the game's Spotify app (PKCE, no secret)
 function spLogout() {
-  ["sp_access", "sp_exp", "sp_refresh"].forEach(k => localStorage.removeItem(k));
+  ["sp_access", "sp_exp", "sp_refresh", "sp_name"].forEach(k => localStorage.removeItem(k));
+  localStorage.setItem("sp_pick", "1"); // next login: let them choose the account
   location.reload();
 }
-async function spLogin() {
+async function spLogin(pickAccount) {
+  // show_dialog makes Spotify show the approval page with "Not you?", so another account can be chosen
+  const pick = pickAccount === true || localStorage.getItem("sp_pick") === "1";
   const id = $("spClient").value.trim() || SP_DEFAULT_CLIENT;
   localStorage.setItem("sp_client", id);
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
@@ -712,7 +718,7 @@ async function spLogin() {
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
     client_id: id, response_type: "code", redirect_uri: SP_REDIRECT, scope: SP_SCOPES,
-    code_challenge_method: "S256", code_challenge: challenge });
+    code_challenge_method: "S256", code_challenge: challenge, ...(pick ? { show_dialog: "true" } : {}) });
 }
 async function spTokenRequest(params) {
   const r = await fetch("https://accounts.spotify.com/api/token", { method: "POST",
@@ -772,9 +778,17 @@ function spBoot() {
   if (SP.sdkReady) spMakePlayer();
 }
 window.onSpotifyWebPlaybackSDKReady = () => { SP.sdkReady = true; if (localStorage.getItem("sp_refresh") && !SP.player) spMakePlayer(); };
+// show whose account is connected
+async function spShowUser() {
+  try {
+    const me = await spApi("/me"); const name = me.display_name || me.id;
+    localStorage.setItem("sp_name", name); localStorage.removeItem("sp_pick");
+    $("spUser").textContent = name; $("spUserRow").classList.remove("hidden");
+  } catch {}
+}
 function spMakePlayer() {
   const p = new Spotify.Player({ name: "百萬歌王", getOAuthToken: cb => spToken().then(cb).catch(e => spStatus("登入過期，請重新連接：" + e.message)), volume: 1 });
-  p.addListener("ready", ({ device_id }) => { SP.device = device_id; spStatus("✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放"); });
+  p.addListener("ready", ({ device_id }) => { SP.device = device_id; spStatus("✅ 已連接 Spotify，開始遊戲時會用 Spotify 播放"); spShowUser(); });
   p.addListener("not_ready", () => { SP.device = null; spStatus("Spotify 播放器離線，重新整理頁面試試"); });
   p.addListener("initialization_error", e => spStatus("此瀏覽器無法播放 Spotify：" + e.message));
   p.addListener("authentication_error", e => spStatus("登入失效，請重新連接：" + e.message));
@@ -982,7 +996,7 @@ const I18N = {
   "接著唱出": "sing the next line",
   "消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階獎金，最後獎金最高的隊伍獲勝！": "! The host types what they sang (or uses 🎙 dictation), then locks it in and it's revealed word by word. Get it right to climb one prize level. The team with the most money at the end wins!",
   "🎧 用 Spotify 登入": "🎧 Log in with Spotify", "🔄 重新登入": "🔄 Log in again", "登出": "Log out",
-  "尚未連接": "Not connected", "進階設定（用自己的 Spotify App）": "Advanced (use your own Spotify app)",
+  "尚未連接": "Not connected", "👤 換帳號": "👤 Switch account", "目前帳號：": "Account:", "進階設定（用自己的 Spotify App）": "Advanced (use your own Spotify app)",
   "到": "Go to", "建立 App → Redirect URI 填": "→ create an app → set Redirect URI to", "→ 勾選": "→ tick",
   "與": "and", "→ 存檔後把 Client ID 貼到上面。": "→ save, then paste the Client ID above.",
   "🎤 開始遊戲": "🎤 Start game", "③ 題庫": "③ Song bank", "歌名": "Title", "歌手（選填）": "Artist (optional)",
