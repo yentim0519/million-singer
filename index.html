@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v29</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v30</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -450,7 +450,8 @@ async function reroll() {
   G.rerolled = true; $("rerollBtn").disabled = true;
   stopMusic(); stopTimer(); G.hints = new Set();
   $("singPrompt").classList.add("hidden");
-  if (await prepQ(curQ())) renderLyric();
+  const qi = G.qi;
+  if (await prepQ(curQ()) && qi === G.qi) { renderLyric(); playClip(); } // autoplay the new line
 }
 function curQ() { return G.qs[G.qi]; }
 function curTeam() { return G.teams[G.turn]; }
@@ -507,7 +508,7 @@ async function startQuestion() {
 
   renderLadder(); renderScores();
   const qi = G.qi;
-  if (await prepQ(q) && qi === G.qi) renderLyric();
+  if (await prepQ(q) && qi === G.qi) { renderLyric(); playClip(); } // autoplay as soon as the question is ready
 }
 
 function renderLyric(states) {
