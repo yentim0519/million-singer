@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v31</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v32</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -145,12 +145,17 @@
         <input id="plUrl" placeholder="貼上 Spotify 歌單或專輯連結，例如 https://open.spotify.com/playlist/…" autocomplete="off" oninput="localStorage.setItem('ms_plurl', this.value.trim())">
       </div>
       <div class="hint hidden" id="poolHint"></div>
+      <div class="row" style="margin-top:10px">
+        <label style="margin:0">每隊機會</label>
+        <input type="number" id="maxTries" min="1" max="50" style="width:70px" oninput="localStorage.setItem('ms_tries', this.value)">
+        <label style="margin:0">次</label>
+      </div>
       <div class="row" style="margin-top:10px" id="jayCapRow">
         <label style="margin:0">周杰倫每場最多</label>
         <input type="number" id="jayCap" min="0" max="34" style="width:70px" oninput="localStorage.setItem('ms_jaycap', this.value)">
         <label style="margin:0">首</label>
       </div>
-      <div class="hint">玩法：音樂播到一半突然停止，輪到的隊伍必須<b>接著唱出</b>消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階，<b>第一個爬到第 10 階（$1,000,000）的隊伍直接獲勝！</b>如果提早按「結束遊戲」，就由獎金最高的隊伍獲勝。</div>
+      <div class="hint">玩法：音樂播到一半突然停止，輪到的隊伍必須<b>接著唱出</b>消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階，<b>第一個爬到第 10 階（$1,000,000）的隊伍直接獲勝！</b>每隊只有 10 次機會，答錯或只答對一部分就留在原階。機會用完還沒人登頂，就由爬最高的隊伍獲勝（同階比獎金）。</div>
       <h2 style="margin-top:20px">④ Spotify</h2>
       <div id="spSetup" style="margin-top:10px">
         <div class="row" style="flex-wrap:nowrap;align-items:center">
@@ -198,7 +203,7 @@
     <div class="panel"><h2>獎金階梯</h2><div class="ladder" id="ladder"></div></div>
 
     <div class="panel stage">
-      <div class="turn">輪到 <b id="turnName"></b> · 第 <span id="qNum"></span> / <span id="qTotal"></span> 題</div>
+      <div class="turn">輪到 <b id="turnName"></b> · 第 <span id="qNum"></span> / <span id="qTotal"></span> 次機會</div>
       <div class="song" id="songTitle"></div>
       <div class="lyric-line" id="lyricLine"></div>
       <div class="sing hidden" id="singPrompt">🎤 換你唱！</div>
@@ -341,7 +346,8 @@ async function startGame() {
   const jayCap = Math.max(0, parseInt($("jayCap").value, 10));
   if (pool === "all" && !isNaN(jayCap)) { let n = 0; qs = qs.filter(q => q.artist !== "周杰倫" || n++ < jayCap); }
   G = {
-    teams: names.map(n => ({ name: n, money: 0, level: 0 })),
+    teams: names.map(n => ({ name: n, money: 0, level: 0, tries: 0 })),
+    maxTries: Math.max(1, parseInt($("maxTries").value, 10) || 10),
     qs, qi: -1, turn: -1, timer: null, left: 0, hints: new Set(), locked: false,
   };
   $("setup").classList.add("hidden"); $("final").classList.add("hidden"); $("game").classList.remove("hidden");
@@ -440,7 +446,7 @@ async function prepQ(q) {
     return true;
   } catch (e) {
     $("lyricLine").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}，自動換下一首…</span>`;
-    const qi = G.qi; setTimeout(() => { if (G.qi === qi && !G.locked) { G.qi--; G.turn = (G.turn - 1 + G.teams.length) % G.teams.length; G.qs.splice(qi, 1); nextQuestion(); } }, 1200);
+    const qi = G.qi; setTimeout(() => { if (G.qi === qi && !G.locked) { G.qi--; G.turn = (G.turn - 1 + G.teams.length) % G.teams.length; G.qs.splice(qi, 1); G.started = false; nextQuestion(); } }, 1200);
     G.cur = { lyric: "", failed: true }; return false;
   }
 }
@@ -458,11 +464,14 @@ function curTeam() { return G.teams[G.turn]; }
 
 async function nextQuestion() {
   stopTimer();
-  G.qi++; G.turn = (G.turn + 1) % G.teams.length;
+  if (G.started) { curTeam().tries++; G.started = false; } // each played song uses one of the team's chances
+  if (G.teams.every(t => t.tries >= G.maxTries)) return endGame();
+  do { G.turn = (G.turn + 1) % G.teams.length; } while (curTeam().tries >= G.maxTries);
+  G.qi++;
   if (G.qi >= G.qs.length) return endGame();
   G.hints = new Set(); G.locked = true; // locked until a song is picked
   stopMusic(); stopMic();
-  $("qNum").textContent = G.qi + 1; $("qTotal").textContent = G.qs.length;
+  $("qNum").textContent = curTeam().tries + 1; $("qTotal").textContent = G.maxTries;
   $("turnName").textContent = curTeam().name;
   $("result").textContent = ""; $("result").className = "result";
   $("singPrompt").classList.add("hidden"); $("musicBtn").classList.add("hidden");
@@ -498,7 +507,7 @@ function pickSong(k) {
   startQuestion();
 }
 async function startQuestion() {
-  G.locked = false; G.rerolled = false; $("rerollBtn").disabled = false;
+  G.started = true; G.locked = false; G.rerolled = false; $("rerollBtn").disabled = false;
   const q = curQ();
   $("songTitle").innerHTML = `${esc(q.title)}${q.artist ? `<small>${esc(q.artist)}</small>` : ""}`;
   $("musicBtn").classList.toggle("hidden", !q.lrc && !q.uri);
@@ -548,11 +557,11 @@ function renderLadder() {
 }
 
 function renderScores(target = "scores") {
-  const list = target === "scores" ? G.teams : G.teams.slice().sort((a, b) => b.money - a.money);
+  const list = target === "scores" ? G.teams : G.teams.slice().sort((a, b) => b.level - a.level || b.money - a.money);
   $(target).innerHTML = list.map(t => `
     <div class="team ${target === "scores" && t === curTeam() ? "active" : ""}">
       <div class="name">${esc(t.name)}</div><div class="money">${fmt(t.money)}</div>
-      <div class="hint">已爬到第 ${t.level} 階</div></div>`).join("");
+      <div class="hint">已爬到第 ${t.level} 階 · 已用 ${t.tries || 0}/${G ? G.maxTries : 10} 次機會</div></div>`).join("");
 }
 
 function lockAnswer() {
@@ -957,11 +966,14 @@ function endGame(champ) {
     $("winner").textContent = LANG === "en" ? `🏆 ${champ.name} reached $1,000,000 first and wins!` : `🏆 ${champ.name} 第一個登頂百萬，獲勝！`;
     renderScores("finalScores"); confetti(); return;
   }
-  const best = Math.max(...G.teams.map(t => t.money));
-  const winners = G.teams.filter(t => t.money === best).map(t => t.name);
-  $("winner").textContent = best > 0 ? (LANG === "en" ? `${winners.join(", ")} wins! ${fmt(best)}` : `${winners.join("、")} 獲勝！ ${fmt(best)}`) : (LANG === "en" ? "Nobody scored 😅" : "沒有人得分 😅");
+  // nobody reached the top: highest level wins, money breaks ties
+  const rank = t => t.level * 1e9 + t.money, top = Math.max(...G.teams.map(rank));
+  const win = G.teams.filter(t => rank(t) === top), names = win.map(t => t.name), w = win[0];
+  $("winner").textContent = top > 0
+    ? (LANG === "en" ? `${names.join(", ")} wins! Level ${w.level} · ${fmt(w.money)}` : `${names.join("、")} 獲勝！第 ${w.level} 階 · ${fmt(w.money)}`)
+    : (LANG === "en" ? "Nobody scored 😅" : "沒有人得分 😅");
   renderScores("finalScores");
-  if (best > 0) confetti();
+  if (top > 0) confetti();
 }
 function backToSetup() { $("final").classList.add("hidden"); $("setup").classList.remove("hidden"); }
 
@@ -995,6 +1007,7 @@ $("answerInput").addEventListener("keydown", e => { if (e.key === "Enter" && !e.
 if (location.hostname === "localhost") location.replace(location.href.replace("//localhost", "//127.0.0.1"));
 renderTeams(); renderQs();
 $("jayCap").value = localStorage.getItem("ms_jaycap") ?? "3";
+$("maxTries").value = localStorage.getItem("ms_tries") ?? "10";
 function setPool(v) {
   localStorage.setItem("ms_pool", v);
   document.querySelectorAll('input[name=pool]').forEach(r => r.checked = r.value === v);
@@ -1024,7 +1037,8 @@ const I18N = {
   "接著唱出": "sing the next line",
   "消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階，": "! The host types what they sang (or uses 🎙 dictation), then locks it in and it's revealed word by word. Each right answer climbs one level — ",
   "第一個爬到第 10 階（$1,000,000）的隊伍直接獲勝！": "the first team to reach level 10 ($1,000,000) wins!",
-  "如果提早按「結束遊戲」，就由獎金最高的隊伍獲勝。": " If you press “End game” early, the team with the most money wins.",
+  "每隊只有 10 次機會，答錯或只答對一部分就留在原階。機會用完還沒人登頂，就由爬最高的隊伍獲勝（同階比獎金）。": " Each team gets 10 chances; a wrong or partly right answer stays on the same level. If nobody reaches the top when the chances run out, the highest level wins (money breaks ties).",
+  "每隊機會": "Chances per team:", "次": "", "次機會": "",
   "🎧 用 Spotify 登入": "🎧 Log in with Spotify", "🔄 重新登入": "🔄 Log in again", "登出": "Log out",
   "尚未連接": "Not connected", "👤 換帳號": "👤 Switch account", "目前帳號：": "Account:", "進階設定（用自己的 Spotify App）": "Advanced (use your own Spotify app)",
   "到": "Go to", "建立 App → Redirect URI 填": "→ create an app → set Redirect URI to", "→ 勾選": "→ tick",
@@ -1032,7 +1046,7 @@ const I18N = {
   "🎤 開始遊戲": "🎤 Start game", "③ 題庫": "③ Song bank", "歌名": "Title", "歌手（選填）": "Artist (optional)",
   "歌詞（把要猜的字用 [ ] 括起來）": "Lyric (put the part to guess in [ ])", "＋ 加入題目": "＋ Add song",
   "⬇ 匯出題庫": "⬇ Export", "⬆ 匯入題庫": "⬆ Import", "↺ 2000年代金曲包": "↺ 2000s hits pack",
-  "獎金階梯": "Prize ladder", "輪到": "Turn:", "· 第": "· Question", "題": "", "🎤 換你唱！": "🎤 Your turn to sing!",
+  "獎金階梯": "Prize ladder", "輪到": "Turn:", "· 第": "· Chance", "題": "", "🎤 換你唱！": "🎤 Your turn to sing!",
   "🔒 鎖定答案": "🔒 Lock answer", "🔄 換一句（1 次）": "🔄 New line (1×)", "💡 提示一字（獎金減半）": "💡 Hint (half prize)",
   "🎵 播放音樂": "🎵 Play music", "🎵 播放中…": "🎵 Playing…", "👀 公布答案": "👀 Show answer", "下一題 ➜": "Next ➜",
   "主持人判定：✔ 對": "Host: ✔ Right", "主持人判定：✘ 錯": "Host: ✘ Wrong", "結束遊戲": "End game",
@@ -1070,7 +1084,7 @@ const I18N = {
 const I18N_RX = [
   [/^答對 (\d+)%！\+(\S+)（全對才能爬上下一階）正確答案：([\s\S]*)$/, "$1% right! +$2 (get it all right to climb) Answer: $3"],
   [/^答對了！\+(.+)$/, "Correct! +$1"], [/^答錯了！正確答案：([\s\S]*)$/, "Wrong! Answer: $1"],
-  [/^已爬到第 (\d+) 階$/, "Level $1"], [/^(.+) 獲勝！ (.+)$/, "$1 wins! $2"], [/^隊伍 ?(\d+)$/, "Team $1"],
+  [/^已爬到第 (\d+) 階 · 已用 (\d+)\/(\d+) 次機會$/, "Level $1 · $2/$3 chances used"], [/^(.+) 獲勝！ (.+)$/, "$1 wins! $2"], [/^隊伍 ?(\d+)$/, "Team $1"],
   [/^🎲 每次隨機抽一句歌詞(.*)$/, "🎲 Random lyric line each time$1"],
   [/^([\s\S]+)，自動換下一首…$/, (m, a) => tr(a) + " — skipping to the next song…"],
   [/^讀不到這個歌單（(.*)）。[\s\S]*$/, "Couldn't read this playlist ($1). Playlists made by Spotify may not load — copy the songs into your own playlist and paste that link."],
