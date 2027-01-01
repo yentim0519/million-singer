@@ -116,7 +116,7 @@
 <button id="langBtn" onclick="toggleLang()" style="position:fixed;top:12px;right:14px;z-index:50" class="small">English</button>
 <header>
   <h1>百萬歌王</h1>
-  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v30</span></p>
+  <p>歌詞挑戰 · 唱對就晉級，唱錯就扣分！ <span style="opacity:.4;font-size:12px">v31</span></p>
 </header>
 
 <!-- ===== SETUP ===== -->
@@ -150,7 +150,7 @@
         <input type="number" id="jayCap" min="0" max="34" style="width:70px" oninput="localStorage.setItem('ms_jaycap', this.value)">
         <label style="margin:0">首</label>
       </div>
-      <div class="hint">玩法：音樂播到一半突然停止，輪到的隊伍必須<b>接著唱出</b>消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階獎金，最後獎金最高的隊伍獲勝！</div>
+      <div class="hint">玩法：音樂播到一半突然停止，輪到的隊伍必須<b>接著唱出</b>消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階，<b>第一個爬到第 10 階（$1,000,000）的隊伍直接獲勝！</b>如果提早按「結束遊戲」，就由獎金最高的隊伍獲勝。</div>
       <h2 style="margin-top:20px">④ Spotify</h2>
       <div id="spSetup" style="margin-top:10px">
         <div class="row" style="flex-wrap:nowrap;align-items:center">
@@ -590,7 +590,10 @@ function finish(score) {
     const p = prize(); t.money += p; t.level = Math.min(t.level + 1, LADDER.length);
     $("result").textContent = `答對了！+${fmt(p)}`; $("result").className = "result ok";
     beep(880, .15); setTimeout(() => beep(1320, .25), 150);
-    if (t.level === LADDER.length) confetti();
+    if (t.level === LADDER.length) { // first team to the top wins right away
+      confetti(); G.locked = true; G.champion = t;
+      setTimeout(() => { if (G.champion === t) endGame(t); }, 2500);
+    }
   } else {
     $("result").textContent = `答錯了！正確答案：${ansText()}`; $("result").className = "result bad";
     beep(200, .4);
@@ -947,12 +950,16 @@ function stopMic() { const r = rec; rec = null; if (r) { try { r.abort(); } catc
 function toggleTimer() {} // countdown removed
 function stopTimer() { if (G && G.timer) { clearInterval(G.timer); G.timer = null; } }
 
-function endGame() {
+function endGame(champ) {
   stopTimer(); stopMusic(); stopMic();
   $("game").classList.add("hidden"); $("final").classList.remove("hidden");
+  if (champ && champ.name) {
+    $("winner").textContent = LANG === "en" ? `🏆 ${champ.name} reached $1,000,000 first and wins!` : `🏆 ${champ.name} 第一個登頂百萬，獲勝！`;
+    renderScores("finalScores"); confetti(); return;
+  }
   const best = Math.max(...G.teams.map(t => t.money));
   const winners = G.teams.filter(t => t.money === best).map(t => t.name);
-  $("winner").textContent = best > 0 ? `${winners.join("、")} 獲勝！ ${fmt(best)}` : "沒有人得分 😅";
+  $("winner").textContent = best > 0 ? (LANG === "en" ? `${winners.join(", ")} wins! ${fmt(best)}` : `${winners.join("、")} 獲勝！ ${fmt(best)}`) : (LANG === "en" ? "Nobody scored 😅" : "沒有人得分 😅");
   renderScores("finalScores");
   if (best > 0) confetti();
 }
@@ -1015,7 +1022,9 @@ const I18N = {
   "周杰倫每場最多": "Max Jay Chou songs per game:", "首": "songs",
   "玩法：音樂播到一半突然停止，輪到的隊伍必須": "How to play: the music suddenly stops and the team whose turn it is must ",
   "接著唱出": "sing the next line",
-  "消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階獎金，最後獎金最高的隊伍獲勝！": "! The host types what they sang (or uses 🎙 dictation), then locks it in and it's revealed word by word. Get it right to climb one prize level. The team with the most money at the end wins!",
+  "消失的歌詞！主持人把唱出來的字打進去（或用🎙語音辨識），鎖定後逐字揭曉。答對爬上一階，": "! The host types what they sang (or uses 🎙 dictation), then locks it in and it's revealed word by word. Each right answer climbs one level — ",
+  "第一個爬到第 10 階（$1,000,000）的隊伍直接獲勝！": "the first team to reach level 10 ($1,000,000) wins!",
+  "如果提早按「結束遊戲」，就由獎金最高的隊伍獲勝。": " If you press “End game” early, the team with the most money wins.",
   "🎧 用 Spotify 登入": "🎧 Log in with Spotify", "🔄 重新登入": "🔄 Log in again", "登出": "Log out",
   "尚未連接": "Not connected", "👤 換帳號": "👤 Switch account", "目前帳號：": "Account:", "進階設定（用自己的 Spotify App）": "Advanced (use your own Spotify app)",
   "到": "Go to", "建立 App → Redirect URI 填": "→ create an app → set Redirect URI to", "→ 勾選": "→ tick",
